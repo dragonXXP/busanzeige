@@ -53,21 +53,21 @@ void wifiConnectSaved() {
 }
 
 static void drawList() {
-  tft.fillScreen(C_ROW1);
-  tft.fillRect(0, 0, 320, 35, C_RED);
-  textAt(tft, 10, 26, u8g2_font_helvB18_tf, C_WHITE, "WLAN wählen");
+  tft.fillScreen(ui.bg);
+  tft.fillRect(0, 0, 320, 35, ui.head);
+  textAt(tft, 10, 26, u8g2_font_helvB18_tf, ui.headText, "WLAN wählen");
   button(236, 4, 78, 27, "Suchen", false);
-  if (netCount == 0) textAt(tft, 16, 110, u8g2_font_helvR14_tf, C_GREY, "Keine Netzwerke gefunden");
+  if (netCount == 0) textAt(tft, 16, 110, u8g2_font_helvR14_tf, ui.muted, "Keine Netzwerke gefunden");
   for (int i = 0; i < WS_PER_PAGE; i++) {
     int idx = listPage * WS_PER_PAGE + i;
     if (idx >= netCount) break;
     int y = WS_LIST_Y + i * WS_LIST_H;
-    tft.fillRect(0, y, 320, WS_LIST_H - 2, i % 2 ? C_ROW2 : C_ROW1);
-    textAt(tft, 10, y + 21, u8g2_font_helvR14_tf, C_TEXT, nets[idx].ssid);
+    tft.fillRect(0, y, 320, WS_LIST_H - 2, i % 2 ? ui.alt : ui.bg);
+    textAt(tft, 10, y + 21, u8g2_font_helvR14_tf, ui.text, nets[idx].ssid);
     int bars = nets[idx].rssi > -55 ? 4 : nets[idx].rssi > -65 ? 3 : nets[idx].rssi > -75 ? 2 : 1;
     for (int b = 0; b < 4; b++)
-      tft.fillRect(290 + b * 6, y + 22 - (b + 1) * 4, 4, (b + 1) * 4, b < bars ? C_TEXT : C_HEAD);
-    if (!nets[idx].open) textAt(tft, 270, y + 21, u8g2_font_helvR10_tf, C_GREY, "*");
+      tft.fillRect(290 + b * 6, y + 22 - (b + 1) * 4, 4, (b + 1) * 4, b < bars ? ui.text : ui.panel);
+    if (!nets[idx].open) textAt(tft, 270, y + 21, u8g2_font_helvR10_tf, ui.muted, "*");
   }
   int pages = (netCount + WS_PER_PAGE - 1) / WS_PER_PAGE;
   if (pages > 1) {
@@ -103,14 +103,14 @@ static void scan() {
 }
 
 static void drawPasswordField() {
-  tft.fillRect(0, 36, 320, KB_TOP - 36, C_ROW1);
-  tft.drawRoundRect(6, 42, 308, 32, 6, C_GREY);
+  tft.fillRect(0, 36, 320, KB_TOP - 36, ui.bg);
+  tft.drawRoundRect(6, 42, 308, 32, 6, ui.muted);
   // show the tail that fits
   const char* shown = pass;
   u8f.setFont(u8g2_font_helvR14_tf);
   while (*shown && u8f.getUTF8Width(shown) > 290) shown++;
-  textAt(tft, 14, 64, u8g2_font_helvR14_tf, C_TEXT, *pass ? shown : "");
-  if (!*pass) textAt(tft, 14, 64, u8g2_font_helvR14_tf, C_GREY, "Passwort");
+  textAt(tft, 14, 64, u8g2_font_helvR14_tf, ui.text, *pass ? shown : "");
+  if (!*pass) textAt(tft, 14, 64, u8g2_font_helvR14_tf, ui.muted, "Passwort");
 }
 
 static void drawKeyboard() {
@@ -120,21 +120,21 @@ static void drawKeyboard() {
     for (int c = 0, x = 0; c < n; x += k[c++].w) {
       int y = KB_TOP + r * KB_ROW_H;
       bool special = k[c].code < 0;
-      uint16_t bg = k[c].code == KEY_OK ? C_RED : special ? C_HEAD : C_WHITE;
-      tft.fillRect(x, y, k[c].w, KB_ROW_H, C_ROW2);
+      uint16_t bg = k[c].code == KEY_OK ? ui.head : special ? ui.panel : ui.key;
+      tft.fillRect(x, y, k[c].w, KB_ROW_H, ui.alt);
       tft.fillRoundRect(x + 2, y + 2, k[c].w - 4, KB_ROW_H - 4, 5, bg);
       u8f.setFont(u8g2_font_helvB12_tf);
       int tw = u8f.getUTF8Width(k[c].label);
-      textAt(tft, x + (k[c].w - tw) / 2, y + 26, u8g2_font_helvB12_tf, k[c].code == KEY_OK ? C_WHITE : C_TEXT,
+      textAt(tft, x + (k[c].w - tw) / 2, y + 26, u8g2_font_helvB12_tf, k[c].code == KEY_OK ? ui.headText : ui.text,
              k[c].label);
     }
   }
 }
 
 static void drawPassword() {
-  tft.fillScreen(C_ROW1);
-  tft.fillRect(0, 0, 320, 35, C_RED);
-  textAt(tft, 10, 25, u8g2_font_helvB14_tf, C_WHITE, nets[chosen].ssid);
+  tft.fillScreen(ui.bg);
+  tft.fillRect(0, 0, 320, 35, ui.head);
+  textAt(tft, 10, 25, u8g2_font_helvB14_tf, ui.headText, nets[chosen].ssid);
   drawPasswordField();
   drawKeyboard();
 }

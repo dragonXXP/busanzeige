@@ -9,6 +9,7 @@
 #include <cstring>
 #include <ctime>
 #include <string>
+#include <thread>
 
 #define PROGMEM
 using std::max;
@@ -19,6 +20,8 @@ struct String : std::string {
   String() = default;
   String(const std::string& s) : std::string(s) {}
   String(const char* s) : std::string(s ? s : "") {}  // ArduinoJson assigns a null pointer to clear it
+  explicit String(int n) : std::string(std::to_string(n)) {}
+  void toLowerCase() { for (char& c : *this) c = char(tolower(static_cast<unsigned char>(c))); }
   bool isEmpty() const { return empty(); }
   bool startsWith(const char* p) const { return rfind(p, 0) == 0; }
   bool concat(const char* s) { return append(s), true; }
@@ -49,11 +52,12 @@ struct SimEsp {
 };
 extern SimEsp ESP;
 
-template <class T> T constrain(T v, T lo, T hi) { return v < lo ? lo : v > hi ? hi : v; }
+inline int constrain(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 uint32_t millis();
 void delay(uint32_t ms);
-void configTzTime(const char* tz, const char* server);
+void configTzTime(const char* tz, const char* server, const char* server2);
 inline int uxTaskGetStackHighWaterMark(void*) { return 0; }
+inline void xTaskCreatePinnedToCore(void (*f)(void*), const char*, int, void* arg, int, void*, int) { std::thread(f, arg).detach(); }
 inline void ledcSetup(int, int, int) {}
 inline void ledcAttachPin(int, int) {}
 void ledcWrite(int channel, int duty);

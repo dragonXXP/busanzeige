@@ -16,35 +16,24 @@ void copyStr(char* dst, const char* src, size_t size) {
   dst[n] = 0;
 }
 
-// days-from-civil (Howard Hinnant)
-long localMinutes(int y, int m, int d, int hour, int minute) {
-  y -= m <= 2;
-  const long era = (y >= 0 ? y : y - 399) / 400;
-  const long yoe = y - era * 400;
-  const long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
-  const long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-  const long days = era * 146097 + doe - 719468;
-  return days * 1440 + hour * 60 + minute;
-}
-
 static int num(const char* s, int len) {
   int v = 0;
   for (int i = 0; i < len; i++) v = v * 10 + (s[i] - '0');
   return v;
 }
 
-long hafasMinutes(const char* date, const char* t) {
+Secs hafasSecs(const char* date, const char* t) {
   int dayOff = 0;
   if (strlen(t) == 8) {
     dayOff = num(t, 2);
     t += 2;
   }
-  return localMinutes(num(date, 4), num(date + 4, 2), num(date + 6, 2), num(t, 2), num(t + 2, 2)) +
-         dayOff * 1440L;
+  // the day offset belongs to the calendar day, so trips after midnight stay right when the clocks change
+  return berlinToUtc(num(date, 4), num(date + 4, 2), num(date + 6, 2) + dayOff, num(t, 2), num(t + 2, 2), num(t + 4, 2));
 }
 
 // EFA calls the same line "S1" in its line list and "S 1" on departures, so spaces don't count
-static bool sameLine(const char* a, const char* b, size_t bLen) {
+bool sameLine(const char* a, const char* b, size_t bLen) {
   const char* bEnd = b + bLen;
   for (;; a++, b++) {
     while (*a == ' ') a++;
@@ -85,14 +74,25 @@ void stationBoardFilter(JsonDocument& f) {
   j["stbStop"]["dCncl"] = true;
 }
 
-int parseStationBoard(JsonDocument& doc, const char* csv, Departure* out, int max) {
+bool makeRoom(Departure* out, int& n, int max, Secs from) {
+  if (n < max) return true;
+  for (int i = 0; i < n; i++)
+    if (effective(out[i]) < from) {
+      std::copy(out + i + 1, out + n, out + i);
+      n--;
+      return true;
+    }
+  return false;
+}
+
+int parseStationBoard(JsonDocument& doc, const char* csv, Departure* out, int max, Secs from) {
   JsonObject r = doc["svcResL"][0];
   const char* err = r["err"] | "";
   if (strcmp(err, "OK")) return -1;
   JsonArray prods = r["res"]["common"]["prodL"];
   int n = 0;
   for (JsonObject j : r["res"]["jnyL"].as<JsonArray>()) {
-    if (n >= max) break;
+    if (!makeRoom(out, n, max, from)) break;
     const char* date = j["date"] | "";
     const char* ts = j["stbStop"]["dTimeS"] | "";
     if (strlen(date) != 8 || (strlen(ts) != 6 && strlen(ts) != 8)) continue;
@@ -107,23 +107,24 @@ int parseStationBoard(JsonDocument& doc, const char* csv, Departure* out, int ma
     d.dir = *flag == '1' ? 'H' : *flag == '2' ? 'R' : 0;
     if (!lineAllowed(d.line, d.dir, csv)) continue;  // compare the stored value so web chips and filter agree
     n++;
+    d.stop = 0;
     copyStr(d.dest, j["dirTxt"] | "", sizeof d.dest);
-    d.planMin = hafasMinutes(date, ts);
+    d.plan = hafasSecs(date, ts);
     const char* tr = j["stbStop"]["dTimeR"] | "";
-    d.realMin = (strlen(tr) == 6 || strlen(tr) == 8) ? hafasMinutes(date, tr) : -1;
+    d.real = (strlen(tr) == 6 || strlen(tr) == 8) ? hafasSecs(date, tr) : -1;
     d.cancelled = (j["isCncl"] | false) || (j["stbStop"]["dCncl"] | false);
   }
   return n;
 }
 
-long effectiveMin(const Departure& d) { return d.realMin >= 0 ? d.realMin : d.planMin; }
+Secs effective(const Departure& d) { return d.real >= 0 ? d.real : d.plan; }
 
 int delayMin(const Departure& d) {
-  return d.realMin >= 0 && d.realMin > d.planMin ? int(d.realMin - d.planMin) : 0;
+  return d.real > d.plan ? int((d.real - d.plan) / 60) : 0;
 }
 
 void sortDepartures(Departure* d, int n) {
-  std::stable_sort(d, d + n, [](const Departure& a, const Departure& b) { return effectiveMin(a) < effectiveMin(b); });
+  std::stable_sort(d, d + n, [](const Departure& a, const Departure& b) { return effective(a) < effective(b); });
 }
 
 int addLine(LineInfo* out, int n, int max, const char* line, char dir, const char* dest) {
@@ -155,24 +156,6 @@ int uniqueLines(const Departure* d, int n, LineInfo* out, int max) {
   for (int i = 0; i < n; i++) u = addLine(out, u, max, d[i].line, d[i].dir, d[i].dest);
   sortLines(out, u);
   return u;
-}
-
-int mergeDepartures(const Departure* const* lists, const int* counts, int nLists, Departure* out, int max) {
-  int n = 0;
-  for (int l = 0; l < nLists; l++)
-    for (int i = 0; i < counts[l]; i++) {
-      // keep the max earliest: append while room, else replace the latest if this one is earlier
-      if (n < max) {
-        out[n++] = lists[l][i];
-      } else {
-        int latest = 0;
-        for (int k = 1; k < n; k++)
-          if (effectiveMin(out[k]) > effectiveMin(out[latest])) latest = k;
-        if (n && effectiveMin(lists[l][i]) < effectiveMin(out[latest])) out[latest] = lists[l][i];
-      }
-    }
-  sortDepartures(out, n);
-  return n;
 }
 
 static bool wordByte(unsigned char c) { return isalnum(c) || c >= 0x80; }  // UTF-8 letters like ü count as word

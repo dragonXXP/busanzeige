@@ -1,0 +1,5 @@
+# LF everywhere: tools/release.sh does not run with Windows line endings
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.bin binary

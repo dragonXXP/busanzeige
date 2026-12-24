@@ -7,6 +7,7 @@
 #include <time.h>
 #include "display.h"
 #include "manifest.h"
+#include "net.h"
 
 static const char* MANIFEST_URL = "https://github.com/dragonXXP/busanzeige/releases/latest/download/manifest.json";
 constexpr int MAX_UNHEALTHY_BOOTS = 3;
@@ -113,6 +114,7 @@ static const char* download(WiFiClientSecure& tls, HTTPClient& http, const Manif
       continue;  // not the rest of the same file
     }
     WiFiClient* s = http.getStreamPtr();
+    if (!s) continue;  // dropped right after the headers
     uint32_t lastData = millis();
     while (done < len && millis() - lastData < 15000) {
       int avail = s->available();
@@ -146,6 +148,7 @@ static const char* download(WiFiClientSecure& tls, HTTPClient& http, const Manif
 static void checkAndInstall() {
   status.state = OtaState::CHECKING;
   status.error[0] = 0;
+  const auto quiet = netPause();  // the update needs the memory of the other connection
   WiFiClientSecure tls;
   tls.setCACertBundle(x509_crt_bundle_start);  // real certificate check: this code runs what it downloads
   tls.setHandshakeTimeout(10);
@@ -202,7 +205,7 @@ bool otaLoop(bool clockReady) {
     time_t t = time(nullptr);
     struct tm tm;
     localtime_r(&t, &tm);
-    nightly = tm.tm_hour == 3 && tm.tm_yday != lastCheckYday;
+    nightly = tm.tm_hour == 3 && tm.tm_yday != lastCheckYday && strncmp(FW_VERSION, "0.", 2);  // own builds (0.0-dev) stay
     if (nightly) lastCheckYday = tm.tm_yday;
   }
   if (!requested && !nightly) return false;

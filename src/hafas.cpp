@@ -13,18 +13,19 @@ static bool post(const char* endpoint, JsonDocument& req, JsonDocument& filter, 
   return httpJson(endpoint, body.c_str(), filter, doc);
 }
 
-int hafasStationBoard(const Provider& p, const char* lid, const char* csv, Departure* out, int max) {
+int hafasStationBoard(const Provider& p, const char* lid, const char* csv, int limit, int& seen, Departure* out, int max, Secs from) {
   JsonDocument req, filter, doc;
   header(req, p);
   JsonObject r = req["svcReqL"].add<JsonObject>();
   r["meth"] = "StationBoard";
   r["req"]["type"] = "DEP";
   r["req"]["stbLoc"]["lid"] = lid;
-  r["req"]["maxJny"] = 60;  // line filter is applied on-device; 20 covered only ~15 min at busy stops
-  r["req"]["dur"] = 90;
+  r["req"]["maxJny"] = limit;  // the line filter is applied here, not by the server
+  r["req"]["dur"] = 1440;      // a whole day: on a quiet evening the next bus leaves tomorrow
   stationBoardFilter(filter);
   if (!post(p.endpoint, req, filter, doc)) return -1;
-  return parseStationBoard(doc, csv, out, max);
+  seen = doc["svcResL"][0]["res"]["jnyL"].size();
+  return parseStationBoard(doc, csv, out, max, from);
 }
 
 int hafasSearch(const Provider& p, const char* query, JsonDocument& result) {

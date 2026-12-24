@@ -1,4 +1,5 @@
 #pragma once
 #include "settings.h"
-void webBegin(Settings& live, volatile bool& refreshNow, volatile bool& changed);  // sets both after a save
+extern const char HOSTNAME[];  // http://busanzeige.local/
+void webBegin(Settings& live, void (*saved)());  // saved() runs after every change of the settings
 void webLoop();

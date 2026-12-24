@@ -2,7 +2,7 @@
 #include <ArduinoJson.h>
 #include "departures.h"
 #include "providers.h"
-int providerBoard(const Provider& p, const char* lid, const char* csv, Departure* out, int max);  // -1 on error
-int providerLines(const Provider& p, const char* lid, LineInfo* out, int max);              // -1 on error
+// limit = departures to ask for before filtering by line, seen = how many came back, from = see parseStationBoard; -1 on error
+int providerBoard(const Provider& p, const char* lid, const char* csv, int limit, int& seen, Departure* out, int max, Secs from = 0);
+int providerLines(const Provider& p, const char* lid, Departure* buf, int bufLen, LineInfo* out, int max);  // -1 on error
 int providerSearch(const Provider& p, const char* query, JsonDocument& result);                  // [{name,lid}]
-long utcOffsetMinutes();  // local - UTC right now (60 or 120 in Germany)

@@ -1,33 +1,84 @@
 #include "net.h"
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
+#include "body_reader.h"
+
+static std::mutex busy;
+static WiFiClientSecure tls;
+static HTTPClient http;
+
+struct TlsSource {
+  size_t readSome(char* buf, size_t max) {
+    for (uint32_t t = millis(); millis() - t < 8000; delay(2)) {
+      const int n = tls.available();
+      if (n > 0) {
+        const int got = tls.read(reinterpret_cast<uint8_t*>(buf), min(size_t(n), max));
+        return got > 0 ? got : 0;
+      }
+      if (!tls.connected()) return 0;
+    }
+    return 0;
+  }
+};
+
+static int request(const char* url, const char* postBody) {
+  static const char* wanted[] = {"Transfer-Encoding"};
+  for (int attempt = 0;; attempt++) {
+    const bool reused = tls.connected();
+    if (!http.begin(tls, url)) return -1;
+    http.collectHeaders(wanted, 1);
+    int code;
+    if (postBody) {
+      http.addHeader("Content-Type", "application/json");
+      code = http.POST(postBody);
+    } else {
+      code = http.GET();
+    }
+    if (code > 0) return code;
+    http.end();
+    tls.stop();
+    // the server may have closed the idle connection in the meantime: that deserves one fresh try
+    if (!reused || attempt) return code;
+  }
+}
 
 bool httpJson(const char* url, const char* postBody, JsonDocument& filter, JsonDocument& doc) {
-  WiFiClientSecure tls;
+  std::lock_guard<std::mutex> l(busy);
   tls.setInsecure();  // public timetable data; avoids bricking on certificate rotation
-  tls.setHandshakeTimeout(8);  // core default is 120 s: would freeze the display
-  HTTPClient http;
+  tls.setHandshakeTimeout(8);  // core default is 120 s
+  http.setReuse(true);
   http.setConnectTimeout(5000);
   http.setTimeout(8000);
-  http.useHTTP10(true);  // no chunked encoding, so we can parse straight from the stream
-  if (!http.begin(tls, url)) return false;
-  int code;
-  if (postBody) {
-    http.addHeader("Content-Type", "application/json");
-    code = http.POST(postBody);
-  } else {
-    code = http.GET();
-  }
+  const int code = request(url, postBody);
   bool ok = false;
   if (code == 200) {
-    DeserializationError e = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
-    ok = !e;
-    if (e) Serial.printf("json: %s\n", e.c_str());
+    String encoding = http.header("Transfer-Encoding");
+    encoding.toLowerCase();
+    TlsSource source;
+    const bool chunked = encoding == "chunked";
+    if (!chunked && http.getSize() < 0) {  // body without a length ends with the connection
+      BodyReader<TlsSource> body(source, 0x7FFFFFFF);
+      ok = !deserializeJson(doc, body, DeserializationOption::Filter(filter));
+      tls.stop();
+    } else {
+      BodyReader<TlsSource> body(source, chunked ? -1 : http.getSize());
+      const DeserializationError e = deserializeJson(doc, body, DeserializationOption::Filter(filter));
+      ok = !e;
+      if (e) Serial.printf("json: %s\n", e.c_str());
+      if (e || !body.finish()) tls.stop();
+    }
   } else {
     Serial.printf("http %d %s\n", code, url);
+    tls.stop();
   }
   http.end();
   return ok;
+}
+
+std::unique_lock<std::mutex> netPause() {
+  std::unique_lock<std::mutex> l(busy);
+  tls.stop();
+  return l;
 }
 
 String urlEncode(const char* s) {

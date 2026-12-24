@@ -51,6 +51,7 @@ class TFT_eSprite : public TFT_eSPI {
  public:
   explicit TFT_eSprite(TFT_eSPI* t) : out(t) {}
   void setColorDepth(int) {}
+  uint16_t readPixel(int x, int y) { return px[y * w + x]; }
   void createSprite(int sw, int sh) { w = sw, h = sh, px.assign(sw * sh, 0); }
   void fillSprite(uint16_t c) { fillScreen(c); }
   void pushSprite(int x, int y) {

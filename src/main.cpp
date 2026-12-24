@@ -1,133 +1,116 @@
 #include <Arduino.h>
-#include <Preferences.h>
 #include <WiFi.h>
 #include <time.h>
+#include <cstring>
+#include "auth.h"
+#include "board.h"
 #include "display.h"
+#include "fetcher.h"
 #include "ota.h"
-#include "provider.h"
 #include "store.h"
 #include "touch.h"
 #include "web.h"
 #include "wifisetup.h"
 
-constexpr uint32_t REFRESH_MS = 30000, INFO_MS = 5000, CONNECT_MS = 15000;
-constexpr int PER_STOP = 20, SHOWN = 5;
+constexpr uint32_t INFO_MS = 20000, PAGE_MS = 10000, WAKE_MS = 30000, CONNECT_MS = 15000, RECONNECT_MS = 30000;
 
 enum class State { WIFI_SETUP, BOARD, INFO };
 static State state;
 static Settings settings;
-volatile bool refreshNow = true;
-static volatile bool settingsChanged = false;
-
-static Departure perStop[MAX_STOPS][PER_STOP];  // last good result per stop
-static int perStopCount[MAX_STOPS];
-static bool perStopOk[MAX_STOPS];
-static Departure all[MAX_STOPS * PER_STOP];
-static int allCount = 0;
-static bool everFetched = false, lastFetchOk = false;
-static uint32_t lastFetch = 0, infoStart = 0, offlineSince = 0, lastReconnect = 0;
-static long drawnMinute = -1;
-static bool ntpStarted = false;
-static int brightness = BRIGHT_LEVELS;
-
-static void loadBrightness() {
-  Preferences p;
-  p.begin("disp", true);
-  brightness = constrain(p.getInt("lvl", BRIGHT_LEVELS), 1, BRIGHT_LEVELS);
-  p.end();
-  setBacklight(brightness);
-}
-
-static void saveBrightness() {
-  Preferences p;
-  p.begin("disp", false);
-  p.putInt("lvl", brightness);
-  p.end();
-}
+static uint32_t infoStart = 0, pageStart = 0, wokenAt = 0, offlineSince = 0, lastReconnect = 0;
+static int page = 0, total = 0;
+static bool repaint = true;
+static bool awake = false;  // tapped while the screen was off at night
+static uint8_t wakeLevel = 2;  // brightness then; the info screen can change it until the next start
 
 static bool clockReady() { return time(nullptr) > 1735689600; }  // >= 2025
-
-static long nowMinutes(char* hhmm) {
-  time_t t = time(nullptr);
-  struct tm tm;
-  localtime_r(&t, &tm);
-  if (hhmm) snprintf(hhmm, 6, "%02d:%02d", tm.tm_hour, tm.tm_min);
-  return localMinutes(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min);
+static bool isNight() {
+  if (!clockReady()) return false;
+  const LocalTime t = berlinLocal(time(nullptr));
+  return nightActive(settings.look, t.hour * 60 + t.minute);
 }
 
-static void fetch() {
-  static Departure buf[PER_STOP];  // static: keep off the 8 KB loop stack
-  bool allOk = true;
-  for (int i = 0; i < settings.count; i++) {
-    if (!*settings.stops[i].lines) {  // no line ticked = show nothing from this stop (user decision)
-      perStopCount[i] = 0;
-      perStopOk[i] = true;
-      continue;
-    }
-    uint32_t t = millis();
-    int got = providerBoard(providerById(settings.provider), settings.stops[i].lid, settings.stops[i].lines, buf, PER_STOP);
-    Serial.printf("stop %d: %d in %u ms\n", i, got, unsigned(millis() - t));
-    webLoop();  // keep the web UI responsive between slow requests
-    if (got < 0) {
-      allOk = false;  // keep that stop's previous departures
-      continue;
-    }
-    for (int k = 0; k < got; k++) hideWords(buf[k].dest, settings.hide);
-    memcpy(perStop[i], buf, sizeof(Departure) * got);
-    perStopCount[i] = got;
-    perStopOk[i] = true;
-  }
-  const Departure* lists[MAX_STOPS];
-  int counts[MAX_STOPS];
-  bool any = false;
-  for (int i = 0; i < settings.count; i++) lists[i] = perStop[i], counts[i] = perStopOk[i] ? perStopCount[i] : 0, any |= perStopOk[i];
-  allCount = mergeDepartures(lists, counts, settings.count, all, MAX_STOPS * PER_STOP);
-  everFetched = any;
-  lastFetchOk = allOk;
-  if (any) otaMarkHealthy();
-  Serial.printf("fetch ok=%d n=%d heap=%u stack=%u\n", allOk, allCount, ESP.getFreeHeap(),
-                unsigned(uxTaskGetStackHighWaterMark(nullptr)));
+static int wantedBacklight() {
+  if (state == State::WIFI_SETUP || !isNight()) return settings.look.level;
+  if (settings.look.nightLevel) return settings.look.nightLevel;
+  if (awake && millis() - wokenAt > WAKE_MS) awake = false;
+  return awake || state == State::INFO ? wakeLevel : 0;
 }
 
-static void resetStopCache() {
-  for (int i = 0; i < MAX_STOPS; i++) perStopOk[i] = false, perStopCount[i] = 0;
-  everFetched = false;
+static void updateBacklight() {
+  static int shown = -1;
+  const int level = wantedBacklight();
+  if (level == shown) return;
+  setBacklight(shown = level);
+  fetcherScreen(level == 0);
 }
 
+static void showUrl(const char* title) {
+  char url[48];
+  snprintf(url, sizeof url, "http://%s/", WiFi.localIP().toString().c_str());
+  drawSetupHint(title, url);
+}
+
+// Called every second, but paints only when something changed.
 static void showBoard() {
-  if (!clockReady()) return drawMessage("Abfahrten", "Uhrzeit wird geladen ...");
+  static Board now, shown;
+  static bool dark = false;
+  if (repaint || dark != darkActive(settings.look, isNight())) displayTheme(settings, dark = darkActive(settings.look, isNight()));
   bool anyLines = false;
   for (int i = 0; i < settings.count; i++) anyLines |= *settings.stops[i].lines != 0;
-  if (!anyLines) {
-    drawnMinute = nowMinutes(nullptr);  // draw once per minute, not every loop (flickers)
-    char url[48];
-    snprintf(url, sizeof url, "http://%s/", WiFi.localIP().toString().c_str());
-    return drawMessage(settings.count ? "Keine Linie ausgewählt" : "Keine Haltestelle", url);
+  enum Message { NONE, CLOCK, NO_LINE, NO_STOP };
+  static Message message = NONE;
+  const Message want = !anyLines ? (settings.count ? NO_LINE : NO_STOP) : clockReady() ? NONE : CLOCK;
+  if (want != message) message = want, repaint = true;
+  if (want) {
+    if (repaint) {
+      if (want == CLOCK) drawMessage("Abfahrten", "Uhrzeit wird geladen ...");
+      else showUrl(want == NO_LINE ? "Keine Linie ausgewählt" : "Keine Haltestelle");
+    }
+    repaint = false;
+    return;
   }
-  char hhmm[6];
-  long now = nowMinutes(hhmm);
-  Departure shown[SHOWN];
-  int n = 0;
-  for (int i = 0; i < allCount && n < SHOWN; i++)
-    if (effectiveMin(all[i]) >= now) shown[n++] = all[i];
-  BoardStatus st = WiFi.status() != WL_CONNECTED ? BoardStatus::OFFLINE
-                   : !everFetched                ? BoardStatus::NO_DATA
-                   : !lastFetchOk                ? BoardStatus::STALE
-                                                 : BoardStatus::OK;
-  drawBoard(shown, everFetched ? n : 0, now, hhmm, st);
-  drawnMinute = now;
+  const Secs t = time(nullptr);
+  memset(&now, 0, sizeof now);
+  const int n = fetcherBoard(settings, t, scratch, SCRATCH, now.status);
+  if (page && millis() - pageStart > PAGE_MS) page = 0;
+  total = fillRows(now, scratch, n, settings, t, page);
+  if (page && !now.n) total = fillRows(now, scratch, n, settings, t, page = 0);
+  fillTitle(now, settings, berlinLocal(t));
+  now.page = page;
+  now.dark = dark;
+  if (page) copyStr(now.title, "Danach", sizeof now.title);
+  if (!repaint && !memcmp(&now, &shown, sizeof now)) return;
+  drawBoard(now, settings);
+  shown = now;
+  repaint = false;
+}
+
+static void settingsSaved() {
+  static bool inverted = !settings.invert;
+  if (settings.invert != inverted) setInverted(inverted = settings.invert);
+  fetcherConfigure(settings);
+  page = 0;
+  repaint = true;
 }
 
 static void enterBoard() {
   state = State::BOARD;
-  if (!ntpStarted) {
-    configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org");
-    ntpStarted = true;
+  static bool started = false;
+  if (!started) {
+    started = true;
+    configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "ptbtime1.ptb.de");
+    webBegin(settings, settingsSaved);
+    fetcherConfigure(settings);
+    fetcherBegin();
   }
-  static bool webStarted = false;
-  if (!webStarted) webBegin(settings, refreshNow, settingsChanged), webStarted = true;
-  refreshNow = true;
+  repaint = true;
   showBoard();
+}
+
+static void showInfo() {
+  drawInfo(WiFi.localIP().toString().c_str(), HOSTNAME, WiFi.SSID().c_str(), wantedBacklight(), authEnabled());
+  infoStart = millis();
 }
 
 void setup() {
@@ -138,7 +121,6 @@ void setup() {
 #endif
   Serial.printf("busanzeige %s\n", FW_VERSION);
   displayBegin();
-  loadBrightness();
   touchBegin();
   if (!loadSettings(settings)) {
     // never configured: fresh USB flash -> our current boards need inverted colors; after an OTA keep the old default
@@ -146,8 +128,14 @@ void setup() {
     saveSettings(settings);
   }
   setInverted(settings.invert);
+  state = State::BOARD;  // after a restart at night (update, power is back) the clock still runs: no bright flash
+  updateBacklight();
+  displayTheme(settings, darkActive(settings.look, isNight()));
+  authBegin();
 
+  WiFi.setHostname(HOSTNAME);
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);  // powered by cable: answer the web page without delay
   WiFi.setAutoReconnect(true);
   bool ok = false;
   if (wifiHasSaved()) {
@@ -159,63 +147,97 @@ void setup() {
   else state = State::WIFI_SETUP, wifiSetupStart(false);
 }
 
+static void keepOnline() {
+  if (WiFi.status() == WL_CONNECTED) {
+    offlineSince = 0;
+    return;
+  }
+  if (!offlineSince) offlineSince = millis() | 1;
+  // autoReconnect gives up after some disconnect reasons (e.g. router still booting)
+  if (millis() - offlineSince > RECONNECT_MS && millis() - lastReconnect > RECONNECT_MS) {
+    lastReconnect = millis();
+    Serial.println("offline: reconnect");
+    wifiConnectSaved();
+  }
+}
+
+static void boardTapped(int y) {
+  if (wantedBacklight() == 0) {  // the first tap at night only switches the light on
+    awake = true;
+    wokenAt = millis();
+    return;
+  }
+  wokenAt = millis();
+  const bool more = total > (page + 1) * settings.look.rows;
+  if (y < 35 || (!more && !page)) {  // title bar, or nothing to leaf through
+    state = State::INFO;
+    updateBacklight();
+    return showInfo();
+  }
+  page = more ? page + 1 : 0;
+  pageStart = millis();
+}
+
+static void infoTapped(int x, int y) {
+  static uint32_t passwordTap = 0;
+  const InfoHit hit = infoHit(x, y, authEnabled());
+  if (hit == InfoHit::WIFI) {
+    state = State::WIFI_SETUP;
+    wifiSetupStart(true);
+  } else if (hit == InfoHit::PASSWORD) {  // whoever can touch the device may remove a forgotten password
+    if (passwordTap && millis() - passwordTap < 5000) {
+      authSetPassword("");
+      passwordTap = 0;
+      showInfo();
+    } else {
+      passwordTap = millis() | 1;
+      button(164, 198, 148, 36, "Sicher? Ja", true);
+    }
+    infoStart = millis();
+  } else if (hit == InfoHit::DIMMER || hit == InfoHit::BRIGHTER) {
+    uint8_t& level = !isNight() ? settings.look.level : settings.look.nightLevel ? settings.look.nightLevel : wakeLevel;  // "off" stays off
+    level = constrain(level + (hit == InfoHit::BRIGHTER ? 1 : -1), 1, BRIGHT_LEVELS);
+    updateBacklight();
+    drawBrightness(level);
+    saveSettings(settings);
+    infoStart = millis();  // keep the info screen open while adjusting
+  } else {
+    infoStart = millis() - INFO_MS - 1;  // anywhere else: back
+  }
+}
+
 void loop() {
   int x, y;
   webLoop();
+  updateBacklight();
   if (state == State::WIFI_SETUP) {
     otaMarkHealthy();  // the setup screen works, so this version is usable
-    int r = wifiSetupLoop();
-    if (r == SETUP_CONNECTED) enterBoard();
-    if (r == SETUP_BACK) state = State::BOARD, showBoard();
+    const int r = wifiSetupLoop();
+    if (r == SETUP_CONNECTED || r == SETUP_BACK) enterBoard();
     return;
   }
 
-  bool online = WiFi.status() == WL_CONNECTED;
-  if (online) {
-    offlineSince = 0;
-  } else {
-    if (!offlineSince) offlineSince = millis();
-    // autoReconnect gives up after some disconnect reasons (e.g. router still booting)
-    if (millis() - offlineSince > REFRESH_MS && millis() - lastReconnect > REFRESH_MS) {
-      lastReconnect = millis();
-      Serial.println("offline: reconnect");
-      wifiConnectSaved();
-    }
-  }
-  static bool inverted = settings.invert;
-  if (settings.invert != inverted) setInverted(inverted = settings.invert);  // applies right after saving
-  if (online && clockReady() && (refreshNow || millis() - lastFetch > REFRESH_MS)) {
-    if (refreshNow && settingsChanged) resetStopCache(), settingsChanged = false;
-    refreshNow = false;
-    lastFetch = millis();
-    fetch();
-    if (state == State::BOARD) showBoard();
+  keepOnline();
+  // a version that runs 90 s without crashing is usable, even if the provider is down
+  if (fetcherEver() || millis() > 90000) otaMarkHealthy();
+  if (otaLoop(clockReady())) {  // repaint over a failed update screen
+    repaint = true;
+    if (state == State::INFO) infoStart = millis() - INFO_MS - 1;
   }
 
-  // a version that runs 90 s without crashing is usable, even if the provider is down
-  if (millis() > 90000) otaMarkHealthy();
-  if (otaLoop(clockReady()) && state == State::BOARD) showBoard();  // repaint over a failed update screen
+  const bool tapped = touchGet(x, y);
   if (state == State::BOARD) {
-    if (clockReady() && nowMinutes(nullptr) != drawnMinute) showBoard();
-    if (touchGet(x, y)) {
-      drawInfo(WiFi.localIP().toString().c_str(), WiFi.SSID().c_str(), brightness);
-      infoStart = millis();
-      state = State::INFO;
-    }
-  } else if (state == State::INFO) {
-    InfoHit hit = touchGet(x, y) ? infoHit(x, y) : InfoHit::NONE;
-    if (hit == InfoHit::WIFI) {
-      state = State::WIFI_SETUP;
-      wifiSetupStart(true);
-    } else if (hit == InfoHit::DIMMER || hit == InfoHit::BRIGHTER) {
-      brightness = constrain(brightness + (hit == InfoHit::BRIGHTER ? 1 : -1), 1, BRIGHT_LEVELS);
-      setBacklight(brightness);
-      drawBrightness(brightness);
-      saveBrightness();
-      infoStart = millis();  // keep the info screen open while adjusting
-    } else if (millis() - infoStart > INFO_MS) {
-      state = State::BOARD;
+    if (tapped) boardTapped(y);
+    static uint32_t lastTick = 0;
+    if (state == State::BOARD && (tapped || repaint || millis() - lastTick >= 500)) {
+      lastTick = millis();
       showBoard();
+    }
+  } else {
+    if (tapped) infoTapped(x, y);
+    if (state == State::INFO && millis() - infoStart > INFO_MS) {
+      state = State::BOARD;
+      repaint = true;
     }
   }
 }

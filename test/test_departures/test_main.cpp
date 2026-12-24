@@ -28,18 +28,29 @@ static void loadFixture(const char* path = "test/fixtures/stationboard_dreiecksp
 void setUp() {}
 void tearDown() {}
 
-void test_localMinutes_epoch() { TEST_ASSERT_EQUAL(0, localMinutes(1970, 1, 1, 0, 0)); }
-void test_localMinutes_leap() {
-  TEST_ASSERT_EQUAL(localMinutes(2024, 2, 28, 0, 0) + 2 * 1440, localMinutes(2024, 3, 1, 0, 0));
+void test_clock() {
+  TEST_ASSERT_TRUE(utcSecs(1970, 1, 1, 0, 0, 0) == 0);
+  TEST_ASSERT_TRUE(utcSecs(2026, 12, 24, 15, 14, 10) == 1798125250);
+  TEST_ASSERT_TRUE(utcSecs(2024, 3, 1, 0, 0, 0) - utcSecs(2024, 2, 28, 0, 0, 0) == 2 * 86400);
+  for (Secs t = 0; t < Secs(4102444800); t += 86400 * 13 + 3661) {
+    const LocalTime l = berlinLocal(t);
+    TEST_ASSERT_TRUE(utcSecs(l.year, l.month, l.day, l.hour, l.minute, l.second) == t + berlinOffset(t));
+  }
 }
-void test_hafas_plain() {
-  TEST_ASSERT_EQUAL(localMinutes(2026, 11, 24, 19, 56), hafasMinutes("20261124", "195600"));
+void test_summertime() {  // 2027: forward on March 28, back on October 31, both at 01:00 UTC
+  TEST_ASSERT_EQUAL(3600, berlinOffset(utcSecs(2027, 3, 28, 0, 59, 59)));
+  TEST_ASSERT_EQUAL(7200, berlinOffset(utcSecs(2027, 3, 28, 1, 0, 0)));
+  TEST_ASSERT_EQUAL(7200, berlinOffset(utcSecs(2027, 10, 31, 0, 59, 59)));
+  TEST_ASSERT_EQUAL(3600, berlinOffset(utcSecs(2027, 10, 31, 1, 0, 0)));
+  // ten minutes apart, although the clock jumps from 01:55 to 03:05
+  TEST_ASSERT_TRUE(hafasSecs("20270328", "030500") - hafasSecs("20270328", "015500") == 600);
+  TEST_ASSERT_TRUE(hafasSecs("20270327", "01030500") == hafasSecs("20270328", "030500"));
 }
-void test_hafas_dayPrefix() {
-  TEST_ASSERT_EQUAL(localMinutes(2026, 11, 25, 0, 15), hafasMinutes("20261124", "01001500"));
-}
-void test_hafas_monthRollover() {
-  TEST_ASSERT_EQUAL(localMinutes(2026, 12, 1, 0, 5), hafasMinutes("20261130", "01000500"));
+void test_hafas_time() {
+  TEST_ASSERT_TRUE(utcSecs(2026, 11, 24, 18, 56, 30) == hafasSecs("20261124", "195630"));
+  TEST_ASSERT_TRUE(utcSecs(2026, 11, 24, 23, 15, 0) == hafasSecs("20261124", "01001500"));
+  TEST_ASSERT_TRUE(utcSecs(2026, 11, 30, 23, 5, 0) == hafasSecs("20261130", "01000500"));
+  TEST_ASSERT_TRUE(utcSecs(2026, 7, 1, 10, 0, 0) == hafasSecs("20260701", "120000"));
 }
 void test_lineAllowed_empty() { TEST_ASSERT_TRUE(lineAllowed("81", 0, "")); }
 void test_lineAllowed_exactToken() {
@@ -75,8 +86,8 @@ void test_parse_fixture_all() {
   TEST_ASSERT_TRUE(n >= 8);
   TEST_ASSERT_EQUAL_STRING("81", out[0].line);
   TEST_ASSERT_EQUAL_STRING("Suchsdorf", out[0].dest);
-  TEST_ASSERT_EQUAL(hafasMinutes("20261124", "195600"), out[0].planMin);
-  TEST_ASSERT_EQUAL(hafasMinutes("20261124", "200200"), out[0].realMin);
+  TEST_ASSERT_TRUE(hafasSecs("20261124", "195600") == out[0].plan);
+  TEST_ASSERT_TRUE(hafasSecs("20261124", "200200") == out[0].real);
   TEST_ASSERT_EQUAL(6, delayMin(out[0]));
   TEST_ASSERT_FALSE(out[0].cancelled);
 }
@@ -94,7 +105,7 @@ void test_parse_noRealtime() {
   for (int i = 0; i < n; i++)
     if (!strcmp(out[i].line, "51") && !strcmp(out[i].dest, "Reventloubrücke")) {
       found = true;
-      TEST_ASSERT_EQUAL(-1, out[i].realMin);
+      TEST_ASSERT_EQUAL(-1, out[i].real);
       TEST_ASSERT_EQUAL(0, delayMin(out[i]));
     }
   TEST_ASSERT_TRUE(found);
@@ -136,19 +147,26 @@ void test_parse_maxRespected() {
 }
 void test_delay_early() {
   Departure d{};
-  d.planMin = 100;
-  d.realMin = 98;
+  d.plan = 100;
+  d.real = 98;
   TEST_ASSERT_EQUAL(0, delayMin(d));
+}
+void test_delay_seconds() {  // only full minutes count as late
+  Departure d{};
+  d.plan = 1000, d.real = 1059;
+  TEST_ASSERT_EQUAL(0, delayMin(d));
+  d.real = 1060;
+  TEST_ASSERT_EQUAL(1, delayMin(d));
 }
 void test_sort() {
   Departure d[3]{};
-  d[0].planMin = 10; d[0].realMin = -1;
-  d[1].planMin = 5;  d[1].realMin = 12;
-  d[2].planMin = 8;  d[2].realMin = 8;
+  d[0].plan = 10; d[0].real = -1;
+  d[1].plan = 5;  d[1].real = 12;
+  d[2].plan = 8;  d[2].real = 8;
   sortDepartures(d, 3);
-  TEST_ASSERT_EQUAL(8, effectiveMin(d[0]));
-  TEST_ASSERT_EQUAL(10, effectiveMin(d[1]));
-  TEST_ASSERT_EQUAL(12, effectiveMin(d[2]));
+  TEST_ASSERT_EQUAL(8, effective(d[0]));
+  TEST_ASSERT_EQUAL(10, effective(d[1]));
+  TEST_ASSERT_EQUAL(12, effective(d[2]));
 }
 void test_uniqueLines() {
   loadFixture();
@@ -177,19 +195,19 @@ void test_parse_longLineName() {
   TEST_ASSERT_EQUAL_STRING("SEVRE70X", out[1].line);
   TEST_ASSERT_EQUAL(1, parseStationBoard(doc, "SEV RB73", out, 2));
 }
-void test_merge_keepsPerStop() {
-  Departure a[2]{}, b[1]{};
-  a[0].planMin = 10; a[0].realMin = -1;
-  a[1].planMin = 30; a[1].realMin = -1;
-  b[0].planMin = 20; b[0].realMin = 25;
-  const Departure* lists[2] = {a, b};
-  int counts[2] = {2, 1};
-  Departure out[3];
-  TEST_ASSERT_EQUAL(3, mergeDepartures(lists, counts, 2, out, 3));
-  TEST_ASSERT_EQUAL(10, effectiveMin(out[0]));
-  TEST_ASSERT_EQUAL(25, effectiveMin(out[1]));
-  TEST_ASSERT_EQUAL(30, effectiveMin(out[2]));
-  TEST_ASSERT_EQUAL(2, mergeDepartures(lists, counts, 2, out, 2));
+void test_makeRoom() {  // 10 min to walk: what is too soon gives way to what can still be reached
+  Departure d[3]{};
+  int n = 2;
+  for (int i = 0; i < 3; i++) d[i].plan = 100 * (i + 1), d[i].real = -1;
+  TEST_ASSERT_TRUE(makeRoom(d, n, 3, 0));
+  TEST_ASSERT_EQUAL(2, n);
+  n = 3;
+  TEST_ASSERT_FALSE(makeRoom(d, n, 3, 0));
+  TEST_ASSERT_FALSE(makeRoom(d, n, 3, 100));
+  TEST_ASSERT_TRUE(makeRoom(d, n, 3, 250));
+  TEST_ASSERT_EQUAL(2, n);
+  TEST_ASSERT_EQUAL(200, d[0].plan);
+  TEST_ASSERT_EQUAL(300, d[1].plan);
 }
 
 void test_parse_vbb() {  // BVG lines via VBB HAFAS: names without "Bus " prefix
@@ -198,7 +216,7 @@ void test_parse_vbb() {  // BVG lines via VBB HAFAS: names without "Bus " prefix
   TEST_ASSERT_EQUAL(8, parseStationBoard(doc, "", out, 10));
   TEST_ASSERT_EQUAL(2, parseStationBoard(doc, "M4", out, 10));
   TEST_ASSERT_EQUAL_STRING("Falkenberg", out[1].dest);
-  TEST_ASSERT_EQUAL(-1, out[1].realMin);  // no realtime
+  TEST_ASSERT_EQUAL(-1, out[1].real);  // no realtime
   TEST_ASSERT_EQUAL(1, parseStationBoard(doc, "300", out, 10));
   TEST_ASSERT_EQUAL(1, parseStationBoard(doc, "S5", out, 10));
   TEST_ASSERT_EQUAL(1, delayMin(out[0]));
@@ -222,12 +240,11 @@ void test_hideWords() {
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_parse_longLineName);
-  RUN_TEST(test_merge_keepsPerStop);
-  RUN_TEST(test_localMinutes_epoch);
-  RUN_TEST(test_localMinutes_leap);
-  RUN_TEST(test_hafas_plain);
-  RUN_TEST(test_hafas_dayPrefix);
-  RUN_TEST(test_hafas_monthRollover);
+  RUN_TEST(test_makeRoom);
+  RUN_TEST(test_clock);
+  RUN_TEST(test_summertime);
+  RUN_TEST(test_hafas_time);
+  RUN_TEST(test_delay_seconds);
   RUN_TEST(test_lineAllowed_empty);
   RUN_TEST(test_lineAllowed_exactToken);
   RUN_TEST(test_lineAllowed_direction);

@@ -1,0 +1,184 @@
+#include <unity.h>
+#include <cstring>
+#include "board.h"
+#include "providers.h"
+#include "themes.h"
+
+void setUp() {}
+void tearDown() {}
+
+static const Secs NOW = utcSecs(2026, 12, 24, 15, 0, 0);
+static Settings s;
+static Board b;
+
+static Departure dep(int secsFromNow, int stop = 0, bool live = true) {
+  Departure d{};
+  strcpy(d.line, "3");
+  strcpy(d.dest, "Rintheim");
+  d.plan = NOW + secsFromNow, d.real = live ? d.plan : -1, d.stop = stop;
+  return d;
+}
+static void reset(int stops = 1) {
+  s = Settings{};
+  s.count = stops;
+  for (int i = 0; i < stops; i++) strcpy(s.stops[i].lines, "3"), strcpy(s.stops[i].name, "Karlsruhe, Marktplatz");
+  memset(&b, 0, sizeof b);
+}
+
+void test_minutes() {
+  reset();
+  Departure d[] = {dep(-30), dep(-20), dep(59), dep(60), dep(119), dep(120, 0, false), dep(3599), dep(3600)};
+  s.look.rows = 8;
+  TEST_ASSERT_EQUAL(7, fillRows(b, d, 8, s, NOW, 0));  // the first one is gone
+  TEST_ASSERT_EQUAL_STRING("jetzt", b.rows[0].mins);
+  TEST_ASSERT_EQUAL_STRING("jetzt", b.rows[1].mins);
+  TEST_ASSERT_EQUAL_STRING("1", b.rows[2].mins);
+  TEST_ASSERT_EQUAL_STRING("1", b.rows[3].mins);
+  TEST_ASSERT_EQUAL_STRING("2", b.rows[4].mins);
+  TEST_ASSERT_TRUE(b.rows[3].flags & ROW_LIVE);
+  TEST_ASSERT_FALSE(b.rows[4].flags & ROW_LIVE);
+  TEST_ASSERT_EQUAL_STRING("59", b.rows[5].mins);
+  TEST_ASSERT_EQUAL_STRING("17:00", b.rows[6].mins);  // local time from one hour on
+}
+void test_delay_and_cancelled() {
+  reset();
+  Departure d[] = {dep(300), dep(400)};
+  d[0].plan -= 180;
+  d[1].cancelled = true;
+  fillRows(b, d, 2, s, NOW, 0);
+  TEST_ASSERT_EQUAL_STRING("+3", b.rows[0].mark);
+  TEST_ASSERT_EQUAL_STRING("fällt aus", b.rows[1].mins);
+  TEST_ASSERT_TRUE(b.rows[1].flags & ROW_CANCELLED);
+}
+void test_walk() {  // 5 min to walk: gone, leave now, leave now, later; the other stop is at the door
+  reset(2);
+  s.stops[0].walk = 5;
+  Departure d[] = {dep(100, 1), dep(299), dep(300), dep(419), dep(420)};
+  TEST_ASSERT_EQUAL(4, fillRows(b, d, 5, s, NOW, 0));
+  TEST_ASSERT_EQUAL(1, b.rows[0].stop);
+  TEST_ASSERT_FALSE(b.rows[0].flags & ROW_GO);
+  TEST_ASSERT_TRUE(b.rows[1].flags & ROW_GO);
+  TEST_ASSERT_TRUE(b.rows[2].flags & ROW_GO);
+  TEST_ASSERT_FALSE(b.rows[3].flags & ROW_GO);
+  s.look.showMissed = true;
+  TEST_ASSERT_EQUAL(5, fillRows(b, d, 5, s, NOW, 0));
+  TEST_ASSERT_TRUE(b.rows[1].flags & ROW_MISSED);
+}
+void test_missed_leaves_room() {  // 20 min to walk, a tram every 2 min: one missed row, then the reachable ones
+  reset();
+  s.stops[0].walk = 20;
+  s.look.showMissed = true;
+  Departure d[20];
+  for (int i = 0; i < 20; i++) d[i] = dep(120 * i + 30);
+  TEST_ASSERT_EQUAL(11, fillRows(b, d, 20, s, NOW, 0));
+  TEST_ASSERT_TRUE(b.rows[0].flags & ROW_MISSED);
+  TEST_ASSERT_EQUAL_STRING("18", b.rows[0].mins);
+  TEST_ASSERT_FALSE(b.rows[1].flags & ROW_MISSED);
+  TEST_ASSERT_EQUAL_STRING("20", b.rows[1].mins);
+}
+void test_pages() {
+  reset();
+  Departure d[7];
+  for (int i = 0; i < 7; i++) d[i] = dep(60 * (i + 1));
+  TEST_ASSERT_EQUAL(7, fillRows(b, d, 7, s, NOW, 1));
+  TEST_ASSERT_EQUAL(2, b.n);
+  TEST_ASSERT_EQUAL_STRING("6", b.rows[0].mins);
+  fillRows(b, d, 7, s, NOW, 2);
+  TEST_ASSERT_EQUAL(0, b.n);
+}
+void test_title() {
+  reset();
+  fillTitle(b, s, berlinLocal(NOW));
+  TEST_ASSERT_EQUAL_STRING("Marktplatz", b.title);
+  TEST_ASSERT_EQUAL_STRING("16:00", b.clock);
+  TEST_ASSERT_TRUE(b.festive);
+  fillTitle(b, s, berlinLocal(NOW + 3 * 86400));
+  TEST_ASSERT_FALSE(b.festive);
+  reset(2);
+  fillTitle(b, s, berlinLocal(NOW));
+  TEST_ASSERT_EQUAL_STRING("Abfahrten", b.title);
+  s.stops[1].lines[0] = 0;  // only stops with lines count
+  fillTitle(b, s, berlinLocal(NOW));
+  TEST_ASSERT_EQUAL_STRING("Marktplatz", b.title);
+  strcpy(s.stops[0].name, "S+U Alexanderplatz Bhf (Berlin)");
+  fillTitle(b, s, berlinLocal(NOW));
+  TEST_ASSERT_EQUAL_STRING("S+U Alexanderplatz Bhf", b.title);
+  strcpy(s.look.title, "Küche");
+  fillTitle(b, s, berlinLocal(NOW));
+  TEST_ASSERT_EQUAL_STRING("Küche", b.title);
+}
+static const char* shortened(const char* dest, const char* stop) {
+  static char d[40];
+  strcpy(d, dest);
+  shortenDest(d, stop, s);
+  return d;
+}
+void test_shorten() {
+  reset();
+  TEST_ASSERT_EQUAL_STRING("Europaplatz über Hbf", shortened("Karlsruhe Europaplatz über Hbf", "Karlsruhe, Marktplatz"));
+  TEST_ASSERT_EQUAL_STRING("Messe", shortened("Erfurt, Messe", "Erfurt, Anger"));
+  TEST_ASSERT_EQUAL_STRING("Erfurter Kreuz", shortened("Erfurter Kreuz", "Erfurt, Anger"));
+  TEST_ASSERT_EQUAL_STRING("Karlsruhe", shortened("Karlsruhe", "Karlsruhe, Marktplatz"));  // never empty
+  TEST_ASSERT_EQUAL_STRING("Kiel Hbf", shortened("Kiel Hbf", "Kiel Dreiecksplatz"));  // no city given
+  strcpy(s.hide, "Hbf");
+  s.look.shortCity = false;
+  TEST_ASSERT_EQUAL_STRING("Karlsruhe", shortened("Karlsruhe Hbf", "Karlsruhe, Marktplatz"));
+}
+void test_poll() {
+  TEST_ASSERT_EQUAL(15, pollSeconds(60, 1, 0, false));
+  TEST_ASSERT_EQUAL(30, pollSeconds(3600, 1, 0, false));
+  TEST_ASSERT_EQUAL(32, pollSeconds(60, 4, 0, false));
+  TEST_ASSERT_EQUAL(60, pollSeconds(60, 1, 2, false));
+  TEST_ASSERT_EQUAL(240, pollSeconds(60, 1, 50, false));
+  TEST_ASSERT_EQUAL(300, pollSeconds(60, 1, 0, true));
+}
+void test_limit() {  // settles instead of jumping up and down
+  TEST_ASSERT_EQUAL(80, nextLimit(40, 40, 3, 10));
+  TEST_ASSERT_EQUAL(100, nextLimit(80, 80, 6, 10));
+  TEST_ASSERT_EQUAL(40, nextLimit(40, 12, 3, 10));  // there simply aren't more
+  int limit = 100;
+  for (int i = 0; i < 10; i++) limit = nextLimit(limit, limit, limit, 10);
+  TEST_ASSERT_EQUAL(limit, nextLimit(limit, limit, limit, 10));
+  TEST_ASSERT_TRUE(limit >= 20 && limit < 30);
+  TEST_ASSERT_EQUAL(26, nextLimit(40, 40, 20, 10));  // the cache holds 20, that is plenty: ask for less
+  TEST_ASSERT_EQUAL(26, nextLimit(26, 26, 13, 10));
+}
+void test_themes() {
+  for (int i = 0; i < providerCount(); i++) {
+    TEST_ASSERT_TRUE_MESSAGE(themeExists(providerAt(i).id), providerAt(i).id);  // every network has its own design
+    TEST_ASSERT_TRUE(strlen(providerAt(i).id) < sizeof(Look::design));
+  }
+  reset();
+  strcpy(s.provider, "kvv");
+  TEST_ASSERT_EQUAL_STRING("kvv", themeFor(s).id);
+  TEST_ASSERT_EQUAL_HEX32(0x947139, lineColor(s, "3"));
+  TEST_ASSERT_EQUAL_HEX32(0xa066aa, lineColor(s, "S 2"));
+  TEST_ASSERT_EQUAL_HEX32(0x64717B, lineColor(s, "RE73"));
+  TEST_ASSERT_EQUAL_HEX32(0xC30A37, lineColor(s, "999"));
+  strcpy(s.look.design, "bvg");  // another design, still the lines of Karlsruhe
+  TEST_ASSERT_EQUAL_STRING("bvg", themeFor(s).id);
+  TEST_ASSERT_EQUAL_HEX32(0x947139, lineColor(s, "3"));
+  TEST_ASSERT_EQUAL_HEX32(0x947139, officialColor("kvv", "3"));
+  strcpy(s.look.design, "led");
+  TEST_ASSERT_EQUAL_HEX32(0x3A2600, lineColor(s, "3"));
+  s.look.colorCount = 1;
+  s.look.colors[0] = LineColor{"3", COLOR_SET | 0x123456};
+  TEST_ASSERT_EQUAL_HEX32(0x123456, lineColor(s, "3"));
+  TEST_ASSERT_EQUAL_HEX32(0x000000, textOn(0xffcb04));
+  TEST_ASSERT_EQUAL_HEX32(0xFFFFFF, textOn(0xC30A37));
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_minutes);
+  RUN_TEST(test_delay_and_cancelled);
+  RUN_TEST(test_walk);
+  RUN_TEST(test_missed_leaves_room);
+  RUN_TEST(test_pages);
+  RUN_TEST(test_title);
+  RUN_TEST(test_shorten);
+  RUN_TEST(test_poll);
+  RUN_TEST(test_limit);
+  RUN_TEST(test_themes);
+  return UNITY_END();
+}

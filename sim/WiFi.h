@@ -11,6 +11,8 @@ struct SimIp {
 struct SimWifi {
   void mode(int) {}
   void setAutoReconnect(bool) {}
+  void setHostname(const char*) {}
+  void setSleep(bool) {}
   void begin(const char* s, const char*) { ssid = s; }  // every password is accepted
   void disconnect(bool = false, bool = false) { ssid.clear(); }
   int status();

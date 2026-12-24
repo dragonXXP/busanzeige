@@ -1,193 +1,476 @@
 #pragma once
+static const char LOGIN_PAGE[] = R"rawliteral(<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Busanzeige – Anmelden</title>
+<style>
+:root{color-scheme:light dark;--bg:#E9ECEB;--card:#fff;--ink:#15181A;--line:#8B9491;--err:#B3261E}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1213;--card:#1A1F21;--ink:#EEF1F0;--line:#6D7774;--err:#FF9A8F}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}
+form{width:min(360px,92vw);display:grid;gap:14px;background:var(--card);padding:26px;border-radius:14px}
+h1{font-size:1.35rem;margin:0}label{display:grid;gap:6px;font-weight:600}
+input,button{font:inherit;padding:12px;border-radius:9px;border:1px solid var(--line);background:transparent;color:inherit}
+button{background:var(--ink);color:var(--card);font-weight:700;border:0;cursor:pointer}
+p{margin:0;font-size:.92rem}#msg{color:var(--err);min-height:1.4em;font-weight:600}
+</style></head><body>
+<form id="f"><h1>Busanzeige</h1><label>Passwort<input id="p" type="password" autocomplete="current-password" required autofocus></label>
+<button>Anmelden</button><p id="msg" role="alert"></p>
+<p>Vergessen? Oben auf die Titelzeile der Anzeige tippen, dann „Passwort weg“.</p></form>
+<script>
+f.onsubmit=async e=>{e.preventDefault();msg.textContent='';
+  try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:p.value})});
+    if(r.ok)location.reload();else{msg.textContent=(await r.json()).error;p.select()}}
+  catch(_){msg.textContent='Die Anzeige antwortet nicht.'}};
+</script></body></html>)rawliteral";
+
 static const char WEB_PAGE[] = R"rawliteral(<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Busanzeige</title>
 <style>
-:root{--red:#A0302C;--red-d:#7E2522;--ink:#1C1F22;--muted:#61676C;--bg:#EEF0EE;--card:#FFFFFF;--line:#C9CDC9}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{background:var(--red);color:#fff;padding:18px 20px}
-header h1{margin:0 auto;max-width:480px;font-size:1.6rem;font-weight:800;letter-spacing:-.01em}
-main{max-width:480px;margin:0 auto;padding:20px}
-h2{font-size:1.05rem;margin:28px 0 10px}
-select,input[type=search],input[type=text]{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff}
-select:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid #2F6FB2;outline-offset:2px}
-.results{list-style:none;margin:6px 0 0;padding:0}
-.results button{width:100%;text-align:left;font:inherit;background:#fff;border:0;border-bottom:1px solid var(--bg);padding:11px 14px;cursor:pointer}
-.results button:hover{background:#F6F7F6}
-.results li:first-child button{border-radius:10px 10px 0 0}.results li:last-child button{border-radius:0 0 10px 10px;border:0}
-.note{color:var(--muted);font-size:.9rem;margin:8px 0 0}
-.stop{background:var(--card);border-radius:12px;padding:16px;margin-bottom:12px;border-left:6px solid var(--red)}
-.stop-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
-.stop-name{font-weight:700;font-size:1.1rem}
-.link{background:none;border:0;color:var(--muted);font:inherit;font-size:.9rem;text-decoration:underline;cursor:pointer;padding:4px}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.chip{font:700 1rem/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;min-width:48px;padding:10px 12px;border-radius:8px;border:2px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
-.chip[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
-.dirs{margin-top:14px;display:grid;gap:8px}
-.dirs label{display:grid;grid-template-columns:minmax(48px,auto) 1fr;align-items:center;gap:10px;font-weight:700}
-.dirs select{min-width:0;padding:9px 10px;font-weight:400;text-overflow:ellipsis}
-.save{margin-top:24px;width:100%;font:700 1.05rem system-ui,sans-serif;padding:14px;border:0;border-radius:10px;background:var(--ink);color:#fff;cursor:pointer}
-.save:disabled{opacity:.5;cursor:default}
-.status{min-height:1.5em;margin-top:10px;font-weight:600}
-.status.err{color:var(--red)}
-.update{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--muted);font-size:.9rem}
-.update button{font:inherit;font-weight:600;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
-.update button:disabled{opacity:.5;cursor:default}
-.empty{color:var(--muted);background:var(--card);border-radius:12px;padding:16px}
-@media (prefers-reduced-motion:no-preference){.chip{transition:background .12s,border-color .12s}}
+:root{color-scheme:light dark;--brand:#A0302C;--on:#fff;--bg:#E9ECEB;--card:#fff;--ink:#15181A;--muted:#56605D;--line:#C4CCC9;--field:#8B9491;--soft:#F1F4F3;--err:#B3261E;--focus:#1F6FD1}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1213;--card:#1A1F21;--ink:#EEF1F0;--muted:#A0AAA7;--line:#333B3E;--field:#6D7774;--soft:#242A2D;--err:#FF9A8F;--focus:#7DB4FF}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:96px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.wrap{max-width:1120px;margin:0 auto;padding:16px;display:grid;gap:20px}
+/* preview */
+.stage{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 10px}
+.case{background:#0B0C0D;border-radius:14px;padding:10px;max-width:420px;margin:0 auto}
+.screen{position:relative;aspect-ratio:4/3;background:#000;touch-action:pan-y}
+canvas{display:block;width:100%;height:100%;border-radius:2px}
+.hit{position:absolute;left:0;width:100%;background:none;border:0;padding:0;border-radius:3px}
+.hit:hover{box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 4px #0B0C0D}
+.grip{position:absolute;top:0;bottom:0;width:26px;margin-left:-13px;cursor:ew-resize;touch-action:none}
+.grip::before{content:"";position:absolute;left:12px;top:0;bottom:0;border-left:2px dashed var(--grip,#1F6FD1);opacity:0}
+.grip::after{content:"";position:absolute;left:5px;bottom:-9px;width:16px;height:16px;border-radius:50%;background:var(--card);border:3px solid #1F6FD1}
+.grip:hover::before,.grip:focus-visible::before,.grip.on::before{opacity:1}
+.under{max-width:420px;margin:14px auto 0;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.88rem;color:var(--muted)}
+/* cards */
+.card{background:var(--card);border-radius:14px;padding:18px}
+.card+.card{margin-top:16px}
+h2{font-size:1.2rem;margin:0 0 14px;letter-spacing:-.01em}
+h3{font-size:1rem;margin:22px 0 8px}
+.note{color:var(--muted);font-size:.9rem;margin:6px 0 0;font-weight:400}
+.row{display:flex;justify-content:space-between;align-items:center;gap:6px 14px;min-height:46px;padding:7px 0;flex-wrap:wrap}
+.row+.row{border-top:1px solid var(--line)}
+.row>span:first-child,.row>label:first-child{flex:1 1 150px}
+select,input[type=search],input[type=text],input[type=password],input[type=time]{padding:11px 12px;border:1px solid var(--field);border-radius:9px;background:var(--card);width:100%;min-width:0}
+input[type=time]{width:auto}
+input[type=range]{width:min(210px,48vw);accent-color:var(--focus);height:30px;margin:0}
+.val{min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}
+.pair{display:flex;align-items:center;gap:8px}
+.btn{padding:10px 14px;border-radius:9px;border:1px solid var(--field);background:var(--card);font-weight:600}
+.btn:disabled{opacity:.5;cursor:default}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;padding:8px 4px;font-size:.92rem}
+.sw{appearance:none;width:46px;height:28px;border-radius:14px;background:var(--field);position:relative;margin:0;cursor:pointer;flex:none}
+.sw::after{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;border-radius:50%;background:#fff;transition:left .12s}
+.sw:checked{background:var(--focus)}.sw:checked::after{left:21px}
+.seg{display:flex;border:1px solid var(--field);border-radius:9px;overflow:hidden}
+.seg button{border:0;background:none;padding:9px 12px;min-width:40px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg [aria-pressed=true]{background:var(--ink);color:var(--card);font-weight:700}
+/* stops */
+.stop{border:1px solid var(--line);border-left:7px solid var(--c,var(--line));border-radius:10px;padding:14px;margin-top:12px}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.name{font-weight:700;font-size:1.08rem}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chip{font-weight:700;min-width:46px;padding:9px 12px;border-radius:7px;border:2px solid var(--line);background:var(--card)}
+.chip[aria-pressed=true]{background:var(--c);color:var(--t);border-color:var(--e,var(--c))}
+.lines{display:grid;gap:8px;margin:10px 0 4px}
+.lines div{display:grid;grid-template-columns:72px 1fr;gap:10px;align-items:center}
+.badge{font-weight:700;padding:9px 4px;border-radius:7px;border:2px solid var(--e,var(--c));background:var(--c);color:var(--t);overflow:hidden}
+.lines select{padding:9px 10px;text-overflow:ellipsis}
+summary{cursor:pointer;padding:8px 0;font-weight:600}
+.dot{width:34px;height:34px;border-radius:8px;border:2px solid var(--field);background:var(--c,transparent);padding:0}
+.results{list-style:none;margin:6px 0 0;padding:0;border-radius:9px;overflow:hidden}
+.results button{width:100%;text-align:left;background:var(--soft);border:0;border-bottom:1px solid var(--line);padding:12px 14px}
+.results button:hover{background:var(--line)}
+/* designs */
+.designs{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+.design{text-align:left;padding:0;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.design i{display:block;height:26px;background:var(--h);border-bottom:4px solid var(--s)}
+.design b{display:block;padding:8px 9px;font-size:.88rem;line-height:1.25;font-weight:600}
+.design[aria-pressed=true]{border-color:var(--focus);box-shadow:0 0 0 2px var(--focus)}
+/* save bar, dialog */
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--ink);color:var(--card);padding:12px 16px calc(12px + env(safe-area-inset-bottom));z-index:9;transform:translateY(110%);visibility:hidden;transition:transform .18s,visibility .18s}
+.bar.on{transform:none;visibility:visible}
+.bar div{max-width:1088px;margin:0 auto;display:flex;align-items:center;gap:12px;justify-content:space-between}
+.bar span{font-weight:600}
+.bar button{padding:11px 16px;border-radius:9px;font-weight:700;border:1px solid currentColor;background:none}
+.bar .go{background:var(--brand);color:var(--on);border-color:var(--on)}
+dialog{border:0;border-radius:16px;padding:20px;width:min(380px,92vw);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#0005}
+@media (max-width:899px){dialog{margin:auto auto 10px}}  /* the preview above stays visible */
+.sws{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.sws button,.sws label{height:42px;border-radius:8px;border:2px solid var(--line);background:var(--c);padding:0;display:grid;place-items:center;font-size:1.1rem}
+.sws [aria-pressed=true]{outline:3px solid var(--focus);outline-offset:2px}
+.sws input{position:absolute;opacity:0;width:1px;height:1px}
+.sws label:focus-within{outline:3px solid var(--focus)}
+.err{color:var(--err)}
+@media (min-width:900px){
+  .wrap{grid-template-columns:minmax(400px,470px) 1fr;gap:28px;padding-top:26px;align-items:start}
+  dialog{margin-right:max(24px,calc(50vw - 540px))}
+  .stage{top:20px;padding:0}.case,.under{max-width:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head>
 <body>
-<header><h1>Busanzeige</h1></header>
+<div class="wrap">
+<section class="stage" aria-label="Vorschau">
+  <div class="case"><div class="screen" id="screen"><canvas id="cv" width="320" height="240" role="img" aria-label="Vorschau der Anzeige"></canvas></div></div>
+  <div class="under"><span id="live" role="status">Vorschau wird geladen …</span>
+    <span class="seg" id="pv"><button aria-pressed="true">Tag</button><button aria-pressed="false">Nacht</button></span></div>
+</section>
+
 <main>
-<h2>Verkehrsanbieter</h2>
-<select id="provider" aria-label="Verkehrsanbieter"></select>
+<section class="card"><h2>Haltestellen</h2>
+  <label class="row"><span>Verkehrsnetz</span><select id="provider" style="flex:1 1 200px"></select></label>
+  <h3 id="ql">Haltestelle hinzufügen</h3>
+  <input type="search" id="q" placeholder="Name eintippen, z. B. Marktplatz" autocomplete="off" aria-labelledby="ql">
+  <ul class="results" id="results"></ul><p class="note" id="searchNote" role="status"></p>
+  <div id="stops"></div>
+  <h3>Ziele kürzen</h3>
+  <label class="row"><span>Eigene Stadt weglassen<br><span class="note">Aus „Karlsruhe Europaplatz“ wird „Europaplatz“.</span></span><input type="checkbox" class="sw" id="shortCity"></label>
+  <label class="row"><span>Weitere Wörter weglassen<br><span class="note">Mehrere mit Komma trennen.</span></span><input type="text" id="hide" placeholder="z. B. Durlach" autocomplete="off" style="flex:1 1 180px"></label>
+</section>
 
-<h2>Haltestelle hinzufügen</h2>
-<input type="search" id="q" placeholder="z. B. Dreiecksplatz" autocomplete="off" aria-label="Haltestelle suchen">
-<ul class="results" id="results"></ul>
-<p class="note" id="searchNote"></p>
+<section class="card"><h2>Aussehen</h2>
+  <div class="designs" id="designs"></div>
+  <h3>Hell oder dunkel</h3>
+  <div class="seg" id="mode" style="width:fit-content"><button data-v="light">Hell</button><button data-v="dark">Dunkel</button><button data-v="auto">Nachts dunkel</button></div>
+  <p class="note" id="modeNote"></p>
+  <h3>Größe</h3>
+  <label class="row"><span>Abfahrten auf einmal</span><span class="pair"><input type="range" id="rows" min="3" max="8"><span class="val" id="rowsV"></span></span></label>
+  <label class="row"><span>Schriftgröße</span><span class="pair"><input type="range" id="text" min="0" max="6"><span class="val" id="textV"></span></span></label>
+  <label class="row"><span>Breite der Linien-Spalte</span><span class="pair"><input type="range" id="lineW" min="23" max="120"><span class="val" id="lineWV"></span></span></label>
+  <label class="row"><span>Breite der Minuten-Spalte</span><span class="pair"><input type="range" id="minW" min="29" max="140"><span class="val" id="minWV"></span></span></label>
+  <p class="note">Ganz links steht jeder Regler auf „auto“. Die Spalten lassen sich auch direkt in der Vorschau an den blauen Punkten ziehen.</p>
+  <h3>Inhalt</h3>
+  <label class="row"><span>Titel</span><input type="text" id="title" maxlength="30" placeholder="automatisch" style="flex:1 1 180px"></label>
+  <label class="row"><span>Titelzeile mit Uhr</span><input type="checkbox" class="sw" id="head"></label>
+  <label class="row"><span>Spaltenüberschriften</span><input type="checkbox" class="sw" id="cols"></label>
+  <label class="row"><span>Farbige Liniennummern</span><input type="checkbox" class="sw" id="badges"></label>
+  <label class="row"><span>Verpasste Abfahrten grau zeigen<br><span class="note">Sonst verschwinden sie, sobald der Fußweg zu lang ist.</span></span><input type="checkbox" class="sw" id="showMissed"></label>
+  <label class="row"><span>Schnee vom 24. bis 26. Dezember</span><input type="checkbox" class="sw" id="festive"></label>
+  <div id="own" hidden><button class="link" id="ownBtn">Alle eigenen Linienfarben zurücksetzen</button></div>
+</section>
 
-<h2>Angezeigte Haltestellen</h2>
-<div id="stops"></div>
-<h2>Ziele kürzen</h2>
-<input type="text" id="hide" placeholder="z. B. Bochum, Chemnitz" autocomplete="off" aria-label="Wörter, die aus den Zielen entfernt werden">
-<p class="note">Diese Wörter werden aus den Zielen auf der Anzeige entfernt, mehrere mit Komma trennen. Aus „Bochum Blankensteiner Str.“ wird so „Blankensteiner Str.“.</p>
-<button class="save" id="save">Speichern</button>
-<div class="status" id="status" role="status"></div>
-<div class="update"><span id="upd" role="status"></span><button id="updBtn">Nach Updates suchen</button></div>
+<section class="card"><h2>Helligkeit und Nacht</h2>
+  <label class="row"><span>Helligkeit am Tag</span><span class="pair"><input type="range" id="level" min="1" max="5"><span class="val" id="levelV"></span></span></label>
+  <label class="row"><span>Nachtmodus</span><input type="checkbox" class="sw" id="night"></label>
+  <div id="nightBox">
+    <div class="row"><span>Zeitraum</span><span class="pair"><input type="time" id="nightFrom" aria-label="Nacht beginnt"> bis <input type="time" id="nightTo" aria-label="Nacht endet"></span></div>
+    <label class="row"><span>Helligkeit in der Nacht</span><span class="pair"><input type="range" id="nightLevel" min="0" max="5"><span class="val" id="nightLevelV"></span></span></label>
+    <p class="note" id="nightNote"></p>
+  </div>
+</section>
+
+<section class="card"><h2>Gerät</h2>
+  <div class="row"><span id="upd" role="status">Version</span><button class="btn" id="updBtn">Nach Updates suchen</button></div>
+  <div class="row"><span>Einstellungen sichern</span><span class="pair"><button class="btn" id="backup">Herunterladen</button><button class="btn" id="restore">Laden</button><input type="file" id="file" accept=".json,application/json" hidden></span></div>
+  <form id="pwForm" autocomplete="on"><h3>Passwort für diese Seite</h3><p class="note" id="pwNote"></p>
+    <input type="text" autocomplete="username" value="busanzeige" hidden>
+    <div id="pwOldBox"><label>Bisheriges Passwort<input type="password" id="pwOld" autocomplete="current-password"></label></div>
+    <label style="display:block;margin-top:10px"><span id="pwNewL">Neues Passwort</span><input type="password" id="pwNew" autocomplete="new-password" minlength="4" maxlength="64"></label>
+    <div class="pair" style="margin-top:12px;flex-wrap:wrap"><button class="btn" id="pwSet">Passwort setzen</button><button class="btn" type="button" id="pwOff">Entfernen</button><button class="link" type="button" id="logout">Abmelden</button></div>
+    <p class="note" id="pwMsg" role="status"></p></form>
+  <p class="note"><a href="/dev" style="color:inherit">Farben umkehren oder WLAN löschen</a></p>
+</section>
 </main>
-<script>
-const MAX=4;let stops=[],provider="",invert=false;  // invert is set on /dev, kept as is here
-const linesOf={},bare=l=>l.split(">")[0],key=l=>bare(l).replaceAll(" ","");  // "S1" and "S 1" are the same line; "S1>H" = only that direction
-const $=id=>document.getElementById(id);
-function el(tag,props,...kids){const e=document.createElement(tag);Object.assign(e,props||{});kids.forEach(k=>e.append(k));return e}
-function setStatus(t,err){const s=$('status');s.textContent=t;s.className='status'+(err?' err':'')}
+</div>
 
-async function loadLines(s){
-  try{const r=await fetch('/api/lines?provider='+encodeURIComponent(provider)+'&lid='+encodeURIComponent(s.lid));if(!r.ok)throw 0;linesOf[s.lid]=await r.json()}
-  catch(e){linesOf[s.lid]=null}
-  render();
+<div class="bar" id="bar" role="region" aria-label="Änderungen"><div><span id="barMsg" role="status"></span><span class="pair"><button id="undo">Verwerfen</button><button class="go" id="save">Speichern</button></span></div></div>
+
+<dialog id="dlg"><h2 id="dT"></h2><div class="sws" id="dL"></div>
+  <div id="dStop"><h3 id="dS"></h3><div class="sws" id="dSc"></div>
+  <div class="row" style="margin-top:12px"><span>Fußweg</span><span class="pair" id="dW"></span></div></div>
+  <button class="btn" id="dClose" style="margin-top:18px;width:100%">Fertig</button></dialog>
+
+<script>
+const MAX=4,$=id=>document.getElementById(id);
+let cfg={provider:'',stops:[],hide:[],invert:false,look:{}},saved='',state={providers:[],designs:[]},night=false,meta=null;
+const linesOf={},bare=l=>l.split('>')[0],key=l=>bare(l).replaceAll(' ','');  // "S1" and "S 1" are the same line; "S1>H" = only that direction
+const PALETTE=['#c8102e','#e87722','#f2c500','#4f9d2f','#00857c','#0077c8','#1b3a8c','#7b3f98','#d6437f','#6b4a2b','#5b6770'];
+function el(tag,props,...kids){const e=document.createElement(tag),{style,data,...rest}=props||{};Object.assign(e,rest);
+  for(const k in style||{})e.style.setProperty(k,style[k]);Object.assign(e.dataset,data||{});e.append(...kids);return e}
+const jsonBody=o=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});
+async function api(path,opt){const r=await fetch(path,opt);if(r.status===401){location.reload();throw 0}return r}
+const inkOn=c=>{const n=parseInt(c.slice(1),16);return((n>>16)*299+(n>>8&255)*587+(n&255)*114)/1000>185?'#000':'#fff'};
+const tint=c=>({'--c':c,'--t':inkOn(c),'--e':c==='#ffffff'?'var(--field)':c});
+
+// --- colors ---
+function ownColor(line){const k=Object.keys(cfg.look.colors).find(x=>key(x)===key(line));return k&&cfg.look.colors[k]}
+function setOwn(line,c){for(const k of Object.keys(cfg.look.colors))if(key(k)===key(line))delete cfg.look.colors[k];if(c)cfg.look.colors[key(line)]=c}
+function official(line,lid){const all=lid?linesOf[lid]||[]:Object.values(linesOf).flat().filter(Boolean);const f=all.find(x=>key(x.name)===key(line));if(f)return f.color;
+  const m=meta&&meta.official||{},k=Object.keys(m).find(x=>key(x)===key(line));return k&&m[k]}
+const colorOf=(line,lid)=>ownColor(line)||official(line,lid)||'#5b6770';
+
+function swatches(box,current,standard,set){
+  const own=current&&current!==standard;
+  const list=[standard,...PALETTE].slice(0,11);
+  box.replaceChildren(...list.map((c,i)=>el('button',{type:'button',style:{'--c':c||'transparent',color:c?inkOn(c):'inherit'},textContent:i?'':c?'★':'–',
+      ariaLabel:i?'Farbe '+c:c?'Offizielle Farbe':'Keine Farbe',title:i?c:c?'Offizielle Farbe':'Keine Farbe',ariaPressed:String(i?current===c:!own),onclick(){set(i?c:null)}})),
+    el('label',{title:'Eigene Farbe',style:{'--c':own&&!PALETTE.includes(current)?current:'transparent'}},'+',
+      el('input',{type:'color',value:current||standard||'#888888',ariaLabel:'Eigene Farbe',onchange(e){set(e.target.value)}})));
 }
+function stepper(s){
+  const out=el('span',{className:'val',textContent:s.walk?s.walk+' min':'aus'});
+  const b=(t,d,l)=>el('button',{type:'button',className:'btn',textContent:t,ariaLabel:l,disabled:d<0?!s.walk:s.walk>=60,onclick(){s.walk=Math.max(0,Math.min(60,(s.walk||0)+d));changed()}});
+  return[b('−',-1,'Fußweg kürzer'),out,b('+',1,'Fußweg länger')];
+}
+let dlgFor=null;
+function openDialog(line,stop){dlgFor={line,stop};drawDialog();if(!$('dlg').open)$('dlg').showModal()}
+function drawDialog(){
+  if(!dlgFor)return;const{line,stop}=dlgFor,s=cfg.stops[stop];
+  $('dT').textContent=line?'Linie '+line:'Haltestelle';$('dL').hidden=!line;
+  if(line)swatches($('dL'),ownColor(line),official(line,s&&s.lid)||official(line)||'#5b6770',c=>{setOwn(line,c);changed()});
+  $('dStop').hidden=!s;
+  if(s){$('dS').textContent=(line?'Haltestelle ':'')+s.name;swatches($('dSc'),s.color,null,c=>{if(c)s.color=c;else delete s.color;changed()});$('dW').replaceChildren(...stepper(s))}
+}
+$('dClose').onclick=()=>$('dlg').close();
+$('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};
+$('dlg').onclose=()=>dlgFor=null;
+
+// --- preview: painted by the display itself ---
+let busy=false,again=false,timer;
+function source(c){return JSON.stringify([c.provider,c.stops.map(s=>[s.lid,[...s.lines].sort()])])}
+function demo(){
+  const per=cfg.stops.map(()=>[]);
+  cfg.stops.forEach((s,i)=>s.lines.forEach(l=>{const d=l.split('>')[1],info=(linesOf[s.lid]||[]).find(x=>key(x.name)===key(l))||{};
+    (d?[d]:['H','R']).forEach(x=>{if(info[x]||!d&&x==='H')per[i].push({line:bare(l),dest:(info[x]||'Ziel').split(' / ')[0],stop:i})})}));
+  const out=[];for(let k=0;k<16;k++)for(const p of per.slice().reverse())if(p[k])out.push(p[k]);  // take turns, the newest stop first
+  const first=Math.max(0,...cfg.stops.map(s=>s.walk||0))*60;
+  return out.slice(0,16).map((d,i)=>({...d,in:(first||70)+i*170+20,late:i%4===1?3:0,live:i%5!==4}));
+}
+async function preview(){
+  if(busy){again=true;return}
+  busy=true;
+  try{
+    const fresh=source(cfg)!==source(JSON.parse(saved)),body=fresh?{...cfg,demo:demo()}:cfg;
+    const r=await api('/api/preview?dark='+isDark(),jsonBody(body));if(!r.ok)throw 0;
+    const b=new Uint8Array(await r.arrayBuffer()),nl=b.indexOf(10);
+    const had=JSON.stringify(meta&&meta.official);meta=JSON.parse(new TextDecoder().decode(b.subarray(0,nl)));
+    if(JSON.stringify(meta.official)!==had)keepFocus($('stops'),render);
+    const img=new ImageData(320,240),px=new Uint32Array(img.data.buffer);
+    for(let i=nl+1,p=0;i<b.length;i+=3){const c=b[i+1]|b[i+2]<<8,n=b[i]+1;
+      px.fill((255<<24|((c&31)*255/31|0)<<16|((c>>5&63)*255/63|0)<<8|((c>>11)*255/31|0))>>>0,p,p+=n)}
+    $('cv').getContext('2d').putImageData(img,0,0);
+    $('live').textContent=night&&!cfg.look.nightLevel?'Nachts aus. Ein Tipp auf die Anzeige weckt sie.':!cfg.stops.length?'Füge unten eine Haltestelle hinzu':fresh?'Beispielzeiten, bis du speicherst':meta.rows.length?'Live. Zeile antippen, um Farben zu ändern':'Live. Gerade keine Abfahrten';
+    overlay();
+  }catch(e){$('live').textContent='Die Anzeige antwortet nicht.'}
+  busy=false;if(again){again=false;preview()}
+}
+const isDark=()=>+(cfg.look.mode==='dark'||cfg.look.mode==='auto'&&night);
+function soon(){clearTimeout(timer);timer=setTimeout(preview,80)}
+setInterval(()=>{if(!document.hidden&&!dragging)preview()},5000);
+let dragging=false;
+function overlay(){
+  if(dragging)return;
+  const at=document.activeElement&&document.activeElement.dataset.o,scr=$('screen');
+  scr.querySelectorAll('.hit,.grip').forEach(e=>e.remove());
+  meta.rows.forEach((r,i)=>scr.append(el('button',{className:'hit',data:{o:'r'+i},ariaLabel:`Linie ${r.line} nach ${r.dest}: Farben und Fußweg ändern`,
+    style:{top:(meta.rowY+i*meta.rowH)/2.4+'%',height:meta.rowH/2.4+'%'},onclick(){openDialog(r.line,r.stop)}})));
+  if(meta.rows.length)[['lineW',meta.xDest-4,x=>x-12,24,120,'Breite der Linien-Spalte'],['minW',meta.xMin-4,x=>308-x,30,140,'Breite der Minuten-Spalte']].forEach(([k,x,f,lo,hi,label])=>{
+    const g=el('div',{className:'grip',tabIndex:0,role:'slider',ariaLabel:label,ariaValueMin:lo,ariaValueMax:hi,ariaValueNow:Math.round(f(x)),data:{o:k},title:label+' (Doppelklick: automatisch)',style:{left:x/3.2+'%'}});
+    const put=v=>{cfg.look[k]=v&&Math.max(lo,Math.min(hi,Math.round(v)));changed()};
+    g.onpointerdown=e=>{g.setPointerCapture(e.pointerId);dragging=true;g.classList.add('on');e.preventDefault();g.focus()};
+    g.onpointermove=e=>{if(!dragging)return;const b=scr.getBoundingClientRect(),px=(e.clientX-b.left)/b.width*320;g.style.left=px/3.2+'%';put(f(px))};
+    g.onpointerup=g.onpointercancel=()=>{dragging=false;g.classList.remove('on');soon()};
+    g.ondblclick=()=>put(0);
+    g.onkeydown=e=>{const d={ArrowLeft:-4,ArrowRight:4}[e.key];if(!d)return;e.preventDefault();put(f(x+d))};
+    scr.append(g)});
+  if(at){const e=scr.querySelector(`[data-o="${at}"]`);if(e)e.focus({preventScroll:true})}
+}
+[...$('pv').children].forEach((b,i)=>b.onclick=()=>{night=!!i;drawLook();preview()});
+
+// --- stops ---
+async function loadLines(s){
+  try{const r=await api('/api/lines?provider='+encodeURIComponent(cfg.provider)+'&lid='+encodeURIComponent(s.lid));if(!r.ok)throw 0;linesOf[s.lid]=await r.json()}
+  catch(e){linesOf[s.lid]=null}
+  render();soon();
+}
+const opened=new Set();
 function render(){
   const box=$('stops');box.replaceChildren();
-  if(!stops.length){box.append(el('p',{className:'empty',textContent:'Noch keine Haltestelle. Suche oben nach einer Haltestelle.'}))}
-  stops.forEach((s,i)=>{
+  if(!cfg.stops.length)box.append(el('p',{className:'note',textContent:'Noch keine Haltestelle. Suche oben nach deiner Haltestelle.'}));
+  cfg.stops.forEach((s,i)=>{
     const known=linesOf[s.lid];
     const all=[...(known||[]).map(l=>l.name),...s.lines.map(bare)].filter((l,j,a)=>a.findIndex(x=>key(x)===key(l))===j).sort((a,b)=>(parseInt(a)||1e9)-(parseInt(b)||1e9)||a.localeCompare(b));
-    const chips=el('div',{className:'chips'});
-    all.forEach(l=>{const on=s.lines.some(x=>key(x)===key(l));
-      chips.append(el('button',{className:'chip',textContent:l,ariaPressed:String(on),onclick(){s.lines=on?s.lines.filter(x=>key(x)!==key(l)):[...s.lines,l];render()}}))});
-    const dirs=el('div',{className:'dirs'});
+    const chips=el('div',{className:'chips'},...all.map(l=>{const on=s.lines.some(x=>key(x)===key(l));
+      return el('button',{className:'chip',style:tint(colorOf(l,s.lid)),textContent:l,ariaPressed:String(on),onclick(){s.lines=on?s.lines.filter(x=>key(x)!==key(l)):[...s.lines,l];changed()}})}));
+    const more=el('details',{open:opened.has(s.lid),ontoggle(e){e.target.open?opened.add(s.lid):opened.delete(s.lid)}},el('summary',{textContent:'Richtung und Farbe je Linie'}));
+    const list=el('div',{className:'lines'});
     all.forEach(l=>{const at=s.lines.findIndex(x=>key(x)===key(l));if(at<0)return;
       const info=(known||[]).find(x=>key(x.name)===key(l))||{},dir=s.lines[at].split('>')[1]||'';
-      if(!dir&&!(info.H&&info.R))return;  // only one direction here: nothing to choose
-      const sel=el('select',{onchange(){s.lines[at]=bare(s.lines[at])+(sel.value&&'>'+sel.value)}},el('option',{value:'',textContent:'Beide Richtungen'}),
-        ...['H','R'].map(d=>el('option',{value:d,textContent:info[d]?'Nur nach '+info[d]:d===dir?'Nur gewählte Richtung':'Nur Gegenrichtung'})));
-      sel.value=dir;dirs.append(el('label',{},l,sel))});
-    const note=known===undefined?'Linien werden geladen …':known===null?'Linien konnten nicht geladen werden.':
-      s.lines.length?'':'Keine Linie ausgewählt: Diese Haltestelle wird nicht angezeigt.';
-    box.append(el('section',{className:'stop'},
-      el('div',{className:'stop-head'},el('span',{className:'stop-name',textContent:s.name}),
-        el('button',{className:'link',textContent:'Entfernen',onclick(){stops.splice(i,1);render()}})),
-      chips,dirs,el('p',{className:'note',textContent:note})));
+      const sel=el('select',{ariaLabel:'Richtung der Linie '+l,onchange(e){s.lines[at]=bare(s.lines[at])+(e.target.value&&'>'+e.target.value);changed()}},el('option',{value:'',textContent:'Beide Richtungen'}),
+        ...['H','R'].filter(d=>info[d]||dir).map(d=>el('option',{value:d,textContent:info[d]?'Nur nach '+info[d]:d===dir?'Nur gewählte Richtung':'Nur Gegenrichtung'})));
+      sel.value=dir;sel.disabled=!dir&&!(info.H&&info.R);
+      list.append(el('div',{},el('button',{className:'badge',style:tint(colorOf(l,s.lid)),textContent:l,ariaLabel:'Farbe der Linie '+l,onclick(){openDialog(l,i)}}),sel))});
+    more.append(list);
+    const note=known===undefined?'Linien werden geladen …':known===null?'Linien konnten nicht geladen werden.':s.lines.length?'':'Tippe die Linien an, die du sehen willst.';
+    box.append(el('section',{className:'stop',style:s.color?{'--c':s.color}:{}},
+      el('div',{className:'head'},el('span',{className:'name',textContent:s.name}),el('button',{className:'link',textContent:'Entfernen',onclick(){cfg.stops.splice(i,1);changed()}})),
+      chips,note?el('p',{className:'note',textContent:note}):'',
+      s.lines.length?more:'',
+      el('div',{className:'row'},el('span',{},'Fußweg',el('br'),el('span',{className:'note',textContent:s.walk?'„Los!“ erscheint, wenn du losgehen musst.':'Blendet aus, was du nicht mehr erreichst.'})),el('span',{className:'pair'},...stepper(s))),
+      el('div',{className:'row'},el('span',{textContent:'Farbstreifen'}),el('button',{className:'dot',style:s.color?{'--c':s.color}:{},ariaLabel:'Farbe der Haltestelle '+s.name,onclick(){openDialog('',i)}}))));
   });
-  $('q').disabled=stops.length>=MAX;
-  $('searchNote').textContent=stops.length>=MAX?'Höchstens 4 Haltestellen. Entferne eine, um eine neue hinzuzufügen.':'';
+  $('q').disabled=cfg.stops.length>=MAX;
+  if(cfg.stops.length>=MAX)$('searchNote').textContent='Höchstens 4 Haltestellen. Entferne eine, um eine neue hinzuzufügen.';
 }
-
-let timer;
-$('q').addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(search,300)});
+let sTimer,sNo=0;
+$('q').oninput=()=>{clearTimeout(sTimer);sTimer=setTimeout(search,300)};
 async function search(){
-  const q=$('q').value.trim(),ul=$('results');ul.replaceChildren();
-  if(q.length<2)return;
-  try{const r=await fetch('/api/search?provider='+encodeURIComponent(provider)+'&q='+encodeURIComponent(q));if(!r.ok)throw 0;
-    const list=await r.json();
+  const q=$('q').value.trim(),ul=$('results'),no=++sNo;$('searchNote').textContent='';
+  if(q.length<2)return ul.replaceChildren();
+  try{const r=await api('/api/search?provider='+encodeURIComponent(cfg.provider)+'&q='+encodeURIComponent(q));if(!r.ok)throw 0;
+    const list=await r.json();if(no!==sNo)return;  // a newer search is on its way
+    ul.replaceChildren(...list.map(h=>el('li',{},el('button',{textContent:h.name,onclick(){
+      ul.replaceChildren();$('q').value='';
+      if(cfg.stops.some(s=>s.lid===h.lid)){$('searchNote').textContent='Diese Haltestelle ist schon dabei.';return}
+      const s={lid:h.lid,name:h.name,lines:[],walk:0};cfg.stops.push(s);changed();loadLines(s)}}))));
     if(!list.length)$('searchNote').textContent='Keine Haltestelle gefunden.';
-    else $('searchNote').textContent='';
-    list.forEach(h=>ul.append(el('li',{},el('button',{textContent:h.name,onclick(){
-      if(stops.some(s=>s.lid===h.lid)||stops.length>=MAX)return;
-      const s={lid:h.lid,name:h.name,lines:[]};stops.push(s);ul.replaceChildren();$('q').value='';render();loadLines(s)}}))));
-  }catch(e){$('searchNote').textContent='Suche nicht möglich: Der Anbieter antwortet gerade nicht.'}
+  }catch(e){if(no===sNo)$('searchNote').textContent='Suche nicht möglich: Der Anbieter antwortet gerade nicht.'}
+}
+$('provider').onchange=e=>{
+  const next=e.target.value;
+  if(cfg.stops.length&&!confirm('Die Haltestellen gehören zum bisherigen Netz und werden entfernt. Netz wechseln?')){e.target.value=cfg.provider;return}
+  cfg.provider=next;cfg.stops=[];cfg.look.colors={};$('results').replaceChildren();$('q').value='';changed();
+};
+$('hide').oninput=()=>{cfg.hide=$('hide').value.split(',').map(w=>w.trim()).filter(Boolean);changed(true)};
+
+// --- look ---
+const pad=n=>String(n).padStart(2,'0'),clock=m=>pad(m/60|0)+':'+pad(m%60);
+const SIZE=['auto','XS','S','M','L','XL','XXL'],AUTO0={text:1,lineW:24,minW:30};
+['rows','text','lineW','minW','level','nightLevel'].forEach(k=>$(k).oninput=()=>{const v=+$(k).value;cfg.look[k]=AUTO0[k]&&v<AUTO0[k]?0:v;changed(true)});
+['head','cols','badges','showMissed','festive','night','shortCity'].forEach(k=>$(k).onchange=()=>{cfg.look[k]=$(k).checked;changed()});
+['nightFrom','nightTo'].forEach(k=>$(k).onchange=()=>{const[h,m]=$(k).value.split(':');if(m!==undefined)cfg.look[k]=h*60+ +m;changed()});
+$('title').oninput=()=>{cfg.look.title=$('title').value;changed(true)};
+[...$('mode').children].forEach(b=>b.onclick=()=>{cfg.look.mode=b.dataset.v;if(b.dataset.v!=='light'){cfg.look.night=b.dataset.v==='auto'||cfg.look.night}changed()});
+$('ownBtn').onclick=()=>{cfg.look.colors={};changed()};
+function drawLook(){
+  const l=cfg.look,net=state.designs.find(d=>d.id===cfg.provider),now=state.designs.find(d=>d.id===l.design)||net;
+  if(now){document.documentElement.style.setProperty('--brand',now.head);document.documentElement.style.setProperty('--on',now.text)}
+  const tile=(id,d,name)=>el('button',{className:'design',style:{'--h':d.head,'--s':d.stripe},ariaPressed:String(l.design===id),onclick(){l.design=id;changed()}},el('i'),el('b',{textContent:name}));
+  $('designs').replaceChildren(...(net?[tile('',net,'Passend zum Netz')]:[]),...state.designs.filter(d=>d!==net).sort((a,b)=>(b.id==='led')-(a.id==='led')).map(d=>tile(d.id,d,d.name)));
+  [...$('mode').children].forEach(b=>b.ariaPressed=String(b.dataset.v===l.mode));
+  $('modeNote').textContent=l.mode==='auto'?(l.night?`Dunkel von ${clock(l.nightFrom)} bis ${clock(l.nightTo)} Uhr.`:'Schalte unten den Nachtmodus ein, damit das wirkt.'):'';
+  const w=v=>v?v+' px':'auto';
+  for(const[k,t]of[['rows',l.rows],['text',SIZE[l.text]],['lineW',w(l.lineW)],['minW',w(l.minW)],['level',l.level+' / 5'],['nightLevel',l.nightLevel?l.nightLevel+' / 5':'aus']]){
+    $(k).value=l[k]||$(k).min;$(k+'V').textContent=t}
+  for(const k of['head','cols','badges','showMissed','festive','night','shortCity'])$(k).checked=l[k];
+  for(const k of['nightFrom','nightTo'])$(k).value=clock(l[k]);
+  if(document.activeElement!==$('title'))$('title').value=l.title;
+  if(document.activeElement!==$('hide'))$('hide').value=cfg.hide.join(', ');
+  $('nightBox').hidden=!l.night;
+  if(!l.night)night=false;
+  $('pv').hidden=!l.night;[...$('pv').children].forEach((b,i)=>b.ariaPressed=String(!!i===night));
+  $('cv').style.opacity=[.12,.45,.6,.75,.88,1][night?l.nightLevel:l.level];
+  $('nightNote').textContent=l.nightLevel?'':'Der Bildschirm ist nachts aus. Ein Tipp darauf weckt ihn für 30 Sekunden.';
+  $('own').hidden=!Object.keys(l.colors).length;
 }
 
+// --- save ---
+function keepFocus(box,draw){const a=document.activeElement,path=[];
+  if(!box.contains(a))return draw();
+  for(let e=a;e!==box;e=e.parentElement)path.unshift([...e.parentElement.children].indexOf(e));
+  draw();let e=box;for(const i of path)e=e&&e.children[i];if(e&&e!==a)e.focus({preventScroll:true})}
+function changed(light){if(!light)keepFocus($('stops'),render);keepFocus($('designs'),drawLook);keepFocus($('dlg'),drawDialog);const dirty=JSON.stringify(cfg)!==saved;$('bar').classList.toggle('on',dirty);if(dirty)$('barMsg').textContent='Noch nicht gespeichert';soon()}
+function adopt(c){c.look.colors=c.look.colors||{};c.stops.forEach(s=>s.walk=s.walk||0);cfg=c;saved=JSON.stringify(c);$('provider').value=cfg.provider;render();drawLook();$('bar').classList.remove('on')}
+$('undo').onclick=()=>{adopt(JSON.parse(saved));cfg.stops.forEach(s=>linesOf[s.lid]||loadLines(s));soon()};
 $('save').onclick=async()=>{
-  $('save').disabled=true;setStatus('');
-  try{const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider,stops,hide:$('hide').value.split(',').map(w=>w.trim()).filter(Boolean),invert})});
-    if(!r.ok)throw 0;setStatus('Gespeichert. Die Anzeige aktualisiert sich gleich.')}
-  catch(e){setStatus('Speichern fehlgeschlagen. Ist die Busanzeige noch im WLAN?',true)}
+  $('save').disabled=true;$('barMsg').textContent='Wird gespeichert …';
+  try{const r=await api('/api/settings',jsonBody(cfg));if(!r.ok)throw 0;
+    const sent=JSON.stringify(cfg),got=await(await api('/api/settings')).json(),lost=cfg.stops.some((s,i)=>!got.stops[i]||got.stops[i].lines.length<s.lines.length);
+    if(JSON.stringify(cfg)===sent)adopt(got);
+    if(lost){$('barMsg').textContent='Gespeichert, aber nicht alle Linien passten in den Speicher.';$('bar').classList.add('on')}
+    setTimeout(preview,2500);preview();
+  }catch(e){$('barMsg').textContent='Speichern fehlgeschlagen. Ist die Anzeige im WLAN?'}
   $('save').disabled=false;
 };
+addEventListener('beforeunload',e=>{if($('bar').classList.contains('on')&&JSON.stringify(cfg)!==saved)e.preventDefault()});
 
-const UPD={idle:'',checking:'Suche nach Updates …',up_to_date:'Aktuell',available:'Neue Version verfügbar',installing:'Update wird installiert …',failed:'Fehler'};
+// --- device ---
+$('backup').onclick=()=>{const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify(cfg,null,1)],{type:'application/json'})),download:'busanzeige-einstellungen.json'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('restore').onclick=()=>$('file').click();
+$('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;
+  try{const c=JSON.parse(await f.text());if(!Array.isArray(c.stops)||!c.provider)throw 0;
+    cfg={provider:c.provider,stops:c.stops,hide:c.hide||[],invert:cfg.invert,look:{...cfg.look,...c.look}};cfg.look.colors=cfg.look.colors||{};$('provider').value=cfg.provider;changed();cfg.stops.forEach(loadLines)}
+  catch(e){alert('Das ist keine Sicherung der Busanzeige.')}};
+const UPD={checking:'Suche nach Updates …',up_to_date:'aktuell',available:'neue Version verfügbar',installing:'Update wird installiert …',failed:'Fehler'};
 let polling=null;
 async function updStatus(){
-  try{const r=await fetch('/api/update');const u=await r.json();
-    let t='Version '+u.version+(UPD[u.state]?' · '+UPD[u.state]:'');
-    if(u.state==='failed'&&u.error)t+=': '+u.error;
-    if(u.state==='up_to_date'&&u.latest)t='Version '+u.version+' · Aktuell';
-    $('upd').textContent=t;
-    const busy=u.state==='checking'||u.state==='installing';
-    $('updBtn').disabled=busy;
+  try{const u=await(await api('/api/update')).json();
+    $('upd').textContent='Version '+u.version+(UPD[u.state]?': '+UPD[u.state]:'')+(u.state==='failed'&&u.error?' ('+u.error+')':'');
+    const busy=u.state==='checking'||u.state==='installing';$('updBtn').disabled=busy;
     if(busy&&!polling)polling=setInterval(updStatus,2000);
-    if(!busy&&polling){clearInterval(polling);polling=null}
-  }catch(e){if(polling)$('upd').textContent='Gerät startet neu …'}
+    if(!busy&&polling){clearInterval(polling);polling=null;if(state.version&&u.version!==state.version)location.reload()}
+  }catch(e){if(polling)$('upd').textContent='Die Anzeige startet neu …'}
 }
-$('updBtn').onclick=async()=>{
-  $('updBtn').disabled=true;
-  try{await fetch('/api/update',{method:'POST'})}catch(e){}
-  $('upd').textContent='Suche nach Updates …';
-  if(!polling)polling=setInterval(updStatus,2000);
-};
-
-$('provider').addEventListener('change',e=>{
-  const next=e.target.value;
-  if(stops.length&&!confirm('Die Haltestellen werden entfernt. Anbieter wechseln?')){e.target.value=provider;return}
-  provider=next;stops=[];$('results').replaceChildren();$('q').value='';render();
-  setStatus('Anbieter geändert. Haltestellen hinzufügen und speichern.');
-});
+$('updBtn').onclick=async()=>{$('updBtn').disabled=true;try{await api('/api/update',jsonBody({}))}catch(e){}
+  $('upd').textContent=UPD.checking;if(!polling)polling=setInterval(updStatus,2000)};
+function drawPassword(){const on=state.password;$('pwOldBox').hidden=!on;$('pwOff').hidden=!on;$('logout').hidden=!on;$('pwSet').textContent=on?'Passwort ändern':'Passwort setzen';
+  $('pwNote').textContent=on?'Diese Seite ist geschützt. Vergessen? Auf der Anzeige lässt es sich entfernen.':'Ohne Passwort kann jeder in deinem WLAN die Anzeige umstellen.'}
+async function setPassword(next){
+  try{const r=await api('/api/password',jsonBody({old:$('pwOld').value,password:next})),j=await r.json();
+    if(j.ok){state.password=!!next;$('pwOld').value=$('pwNew').value='';drawPassword()}
+    $('pwMsg').className='note'+(j.ok?'':' err');$('pwMsg').textContent=j.ok?(next?'Passwort gesetzt. Andere Geräte müssen sich neu anmelden.':'Passwort entfernt.'):j.error}
+  catch(e){$('pwMsg').textContent='Die Anzeige antwortet nicht.'}
+}
+$('pwForm').onsubmit=e=>{e.preventDefault();$('pwNew').value?setPassword($('pwNew').value):$('pwNew').focus()};
+$('pwOff').onclick=()=>setPassword('');
+$('logout').onclick=async()=>{await api('/api/logout',jsonBody({}));location.reload()};
 
 (async()=>{
-  try{const r=await fetch('/api/providers');(await r.json()).forEach(p=>$('provider').append(el('option',{value:p.id,textContent:p.name})))}catch(e){}
-  try{const r=await fetch('/api/settings');const c=await r.json();stops=c.stops||[];provider=c.provider||'';$('hide').value=(c.hide||[]).join(', ');invert=!!c.invert}catch(e){}
-  if(provider)$('provider').value=provider;else provider=$('provider').value;
-  render();stops.forEach(loadLines);updStatus()})();
+  try{
+    state=await(await api('/api/state')).json();
+    $('provider').append(...state.providers.map(p=>el('option',{value:p.id,textContent:p.name})));
+    adopt(await(await api('/api/settings')).json());
+  }catch(e){$('live').textContent='Die Einstellungen konnten nicht geladen werden. Seite neu laden.';return}
+  $('upd').textContent='Version '+state.version;drawPassword();preview();
+  for(const s of cfg.stops)await loadLines(s);
+  updStatus();
+})();
 </script>
 </body></html>)rawliteral";
 
-// Setup page for the seller (/dev): panel variant and preparing a device for shipping.
+// Setup page (/dev): panel variant and preparing a device for shipping.
 static const char DEV_PAGE[] = R"rawliteral(<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Busanzeige – Einrichtung</title>
 <style>
-body{margin:0;background:#EEF0EE;color:#1C1F22;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{background:#1C1F22;color:#fff;padding:18px 20px}h1{margin:0 auto;max-width:480px;font-size:1.4rem}
-main{max-width:480px;margin:0 auto;padding:20px}h2{font-size:1.05rem;margin:24px 0 8px}
-.note{color:#61676C;font-size:.9rem;margin:8px 0 0}
-label{display:flex;align-items:center;gap:10px;font-weight:600;cursor:pointer}input{width:22px;height:22px;accent-color:#A0302C}
-button{margin-top:12px;width:100%;font:700 1rem system-ui,sans-serif;padding:13px;border:0;border-radius:10px;background:#A0302C;color:#fff;cursor:pointer}
-button:disabled{opacity:.5}.status{min-height:1.5em;margin-top:10px;font-weight:600}
+:root{color-scheme:light dark;--bg:#E9ECEB;--card:#fff;--ink:#15181A;--muted:#56605D;--err:#B3261E}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1213;--card:#1A1F21;--ink:#EEF1F0;--muted:#A0AAA7;--err:#C7443A}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:480px;margin:0 auto;padding:20px;display:grid;gap:16px}h1{font-size:1.4rem;margin:8px 0 0}h2{font-size:1.1rem;margin:0 0 10px}
+section{background:var(--card);border-radius:14px;padding:18px}
+.note{color:var(--muted);font-size:.9rem;margin:8px 0 0}a{color:inherit}
+label{display:flex;align-items:center;gap:10px;font-weight:600;cursor:pointer}input{width:22px;height:22px}
+button{margin-top:12px;width:100%;font:700 1rem system-ui,sans-serif;padding:13px;border:0;border-radius:10px;background:var(--err);color:#fff;cursor:pointer}
+button:disabled{opacity:.5}#status{min-height:1.5em;margin:0;font-weight:600}
 </style></head><body>
-<header><h1>Einrichtung</h1></header>
 <main>
-<h2>Display</h2>
+<h1>Einrichtung</h1>
+<section><h2>Display</h2>
 <label><input type="checkbox" id="invert"> Farben umkehren</label>
-<p class="note">Einschalten, wenn die Anzeige wie ein Negativ aussieht (Platine mit zwei USB-Buchsen). Gilt sofort.</p>
-<h2>Für den Versand</h2>
-<p class="note">Löscht die WLAN-Zugangsdaten und startet neu. Danach zeigt das Display die WLAN-Liste. Anbieter, Haltestellen und Farben bleiben erhalten.</p>
-<button id="forget">WLAN löschen</button>
-<div class="status" id="status" role="status"></div>
-<p class="note"><a href="/">Zurück zur Anzeige-Einstellung</a></p>
+<p class="note">Einschalten, wenn die Anzeige wie ein Negativ aussieht (Platine mit zwei USB-Buchsen). Gilt sofort.</p></section>
+<section><h2>Umzug oder Weitergabe</h2>
+<p class="note">Löscht die WLAN-Zugangsdaten und startet neu. Danach zeigt das Display die WLAN-Liste. Haltestellen, Aussehen und Passwort bleiben erhalten.</p>
+<button id="forget">WLAN löschen</button></section>
+<p id="status" role="status"></p>
+<p class="note"><a href="/">Zurück zu den Einstellungen</a></p>
 </main>
 <script>
-const $=id=>document.getElementById(id);let cfg=null;
+const $=id=>document.getElementById(id),post=(p,b)=>fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});let cfg=null;
 (async()=>{try{cfg=await (await fetch('/api/settings')).json();$('invert').checked=!!cfg.invert}catch(e){$('status').textContent='Einstellungen nicht geladen.'}})();
 $('invert').onchange=async e=>{if(!cfg)return;cfg.invert=e.target.checked;
-  try{const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});if(!r.ok)throw 0;$('status').textContent='Gespeichert.'}
+  try{const r=await post('/api/settings',cfg);if(!r.ok)throw 0;$('status').textContent='Gespeichert.'}
   catch(_){$('status').textContent='Speichern fehlgeschlagen.'}};
 $('forget').onclick=async()=>{if(!confirm('WLAN wirklich löschen? Das Gerät ist danach nicht mehr im Netz.'))return;$('forget').disabled=true;
-  try{await fetch('/api/wifi/forget',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});$('status').textContent='WLAN gelöscht. Das Gerät startet neu und zeigt die WLAN-Liste.'}
+  try{const r=await post('/api/wifi/forget',{});if(!r.ok)throw 0;$('status').textContent='WLAN gelöscht. Das Gerät startet neu und zeigt die WLAN-Liste.'}
   catch(e){$('status').textContent='Fehlgeschlagen.';$('forget').disabled=false}};
 </script></body></html>)rawliteral";

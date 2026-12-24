@@ -1,8 +1,10 @@
 #include "efa.h"
+#include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <initializer_list>
 
-long isoUtcMinutes(const char* s) {
+Secs isoUtcSecs(const char* s) {
   if (!s || strlen(s) < 16 || s[4] != '-' || s[7] != '-' || s[10] != 'T' || s[13] != ':') return -1;
   for (int i : {0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15})
     if (s[i] < '0' || s[i] > '9') return -1;
@@ -11,7 +13,8 @@ long isoUtcMinutes(const char* s) {
     for (int i = 0; i < len; i++) v = v * 10 + (s[at + i] - '0');
     return v;
   };
-  return localMinutes(n(0, 4), n(5, 2), n(8, 2), n(11, 2), n(14, 2));  // localMinutes is tz-free calendar math
+  const bool hasSecs = strlen(s) >= 19 && s[16] == ':' && isdigit(s[17]) && isdigit(s[18]);
+  return utcSecs(n(0, 4), n(5, 2), n(8, 2), n(11, 2), n(14, 2), hasSecs ? n(17, 2) : 0);
 }
 
 void efaDepartureFilter(JsonDocument& f) {
@@ -39,24 +42,25 @@ static bool hasStatus(JsonVariant st, const char* want) {
   return false;
 }
 
-int parseEfaDepartures(JsonDocument& doc, const char* csv, long off, Departure* out, int max) {
+int parseEfaDepartures(JsonDocument& doc, const char* csv, Departure* out, int max, Secs from) {
   JsonVariant events = doc["stopEvents"];
   if (!events.is<JsonArray>()) return -1;
   int n = 0;
   for (JsonObject e : events.as<JsonArray>()) {
-    if (n >= max) break;
+    if (!makeRoom(out, n, max, from)) break;
     const char* number = e["transportation"]["number"] | "";
-    long plan = isoUtcMinutes(e["departureTimePlanned"] | "");
+    Secs plan = isoUtcSecs(e["departureTimePlanned"] | "");
     if (!*number || plan < 0) continue;
-    long real = isoUtcMinutes(e["departureTimeEstimated"] | "");
-    if (real >= 0 && real - plan > MAX_PLAUSIBLE_DELAY_MIN) continue;
+    Secs real = isoUtcSecs(e["departureTimeEstimated"] | "");
+    if (real >= 0 && real - plan > MAX_PLAUSIBLE_DELAY_MIN * 60) continue;
     Departure& d = out[n];
     copyStr(d.line, number, sizeof d.line);
     d.dir = efaDir(e["transportation"]["id"] | "");
     if (!lineAllowed(d.line, d.dir, csv)) continue;
     copyStr(d.dest, e["transportation"]["destination"]["name"] | "", sizeof d.dest);
-    d.planMin = plan + off;
-    d.realMin = real >= 0 ? real + off : -1;
+    d.plan = plan;
+    d.real = real;
+    d.stop = 0;
     d.cancelled = (e["isCancelled"] | false) || hasStatus(e["realtimeStatus"], "TRIP_CANCELLED");
     n++;
   }
@@ -86,18 +90,26 @@ void efaStopFilter(JsonDocument& f) {
   JsonObject l = f["locations"].add<JsonObject>();
   l["id"] = true;
   l["name"] = true;
+  l["matchQuality"] = true;
   l["type"] = true;
 }
 
 int parseEfaStops(JsonDocument& doc, JsonArray out, int max) {
-  int n = 0;
-  for (JsonObject l : doc["locations"].as<JsonArray>()) {
-    if (n >= max) break;
-    if (strcmp(l["type"] | "", "stop") || !*(l["id"] | "")) continue;
-    JsonObject o = out.add<JsonObject>();
+  // the answer is unsorted: for "Essen Hbf" the main station (992) comes after a side entrance (239)
+  constexpr int MAX = 60;
+  struct Hit { int index, quality; } hit[MAX];
+  int hits = 0, index = 0;
+  JsonArray locations = doc["locations"];
+  for (JsonObject l : locations) {
+    if (hits < MAX && !strcmp(l["type"] | "", "stop") && *(l["id"] | "")) hit[hits++] = Hit{index, l["matchQuality"] | 0};
+    index++;
+  }
+  std::stable_sort(hit, hit + hits, [](const Hit& a, const Hit& b) { return a.quality > b.quality; });
+  int n = std::min(hits, max);
+  for (int i = 0; i < n; i++) {
+    JsonObject l = locations[hit[i].index], o = out.add<JsonObject>();
     o["name"] = l["name"];
     o["lid"] = l["id"];
-    n++;
   }
   return n;
 }

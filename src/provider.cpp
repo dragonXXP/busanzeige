@@ -1,29 +1,18 @@
 #include "provider.h"
-#include <time.h>
 #include "efa_client.h"
 #include "hafas.h"
 
-long utcOffsetMinutes() {
-  time_t t = time(nullptr);
-  struct tm l, g;
-  localtime_r(&t, &l);
-  gmtime_r(&t, &g);
-  return localMinutes(l.tm_year + 1900, l.tm_mon + 1, l.tm_mday, l.tm_hour, l.tm_min) -
-         localMinutes(g.tm_year + 1900, g.tm_mon + 1, g.tm_mday, g.tm_hour, g.tm_min);
-}
-
-int providerBoard(const Provider& p, const char* lid, const char* csv, Departure* out, int max) {
+int providerBoard(const Provider& p, const char* lid, const char* csv, int limit, int& seen, Departure* out, int max, Secs from) {
   switch (p.protocol) {
-    case Protocol::HAFAS: return hafasStationBoard(p, lid, csv, out, max);
-    case Protocol::EFA: return efaBoard(p.endpoint, lid, csv, utcOffsetMinutes(), out, max);
+    case Protocol::HAFAS: return hafasStationBoard(p, lid, csv, limit, seen, out, max, from);
+    case Protocol::EFA: return efaBoard(p.endpoint, lid, csv, limit, seen, out, max, from);
   }
   return -1;
 }
 
-int providerLines(const Provider& p, const char* lid, LineInfo* out, int max) {
-  constexpr int AHEAD = 100;  // look far ahead, so rarer lines can be ticked too
-  static Departure deps[AHEAD];
-  int n = providerBoard(p, lid, "", deps, AHEAD);
+int providerLines(const Provider& p, const char* lid, Departure* deps, int ahead, LineInfo* out, int max) {
+  // look far ahead, so rarer lines can be ticked too
+  int seen, n = providerBoard(p, lid, "", ahead, seen, deps, ahead);
   if (n < 0) return -1;
   n = uniqueLines(deps, n, out, max);
   // EFA also knows the stop's complete line list, but that misses some trains: combine both
