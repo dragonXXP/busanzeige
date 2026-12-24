@@ -8,7 +8,7 @@
 #include "display.h"
 #include "manifest.h"
 
-static const char* MANIFEST_URL = "https://github.com/FelixGaebler/busanzeige/releases/latest/download/manifest.json";
+static const char* MANIFEST_URL = "https://github.com/dragonXXP/busanzeige/releases/latest/download/manifest.json";
 constexpr int MAX_UNHEALTHY_BOOTS = 3;
 constexpr int MAX_DOWNLOAD_ATTEMPTS = 10;
 constexpr uint32_t BOOT_GRACE_MS = 5 * 60 * 1000;  // no automatic check right after boot
