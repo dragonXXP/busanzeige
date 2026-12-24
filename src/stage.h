@@ -2,9 +2,9 @@
 #include "board.h"
 #include "settings.h"
 
-// Brings the screen from one board to the next: rows, minutes and pages glide, a vehicle takes the top departure away.
+// Brings the screen from one board to the next: rows, minutes and pages glide, a vehicle takes each departure away that is over.
 // repaint = something else was on the screen; still = nobody is watching, so no animation
-void stageShow(const Board& next, const Settings& s, bool repaint, bool still = false);
+void stageShow(const Board& next, const Settings& s, const Upcoming& up, bool repaint, bool still = false);
 bool stageBusy();                      // something moves: hand in the next board when it is through
 bool stageLoop(const Settings& s);     // paints the next frame; true = just finished, show the current state now
 void stageStop();                      // something else takes the screen

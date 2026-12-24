@@ -1,6 +1,7 @@
 #pragma once
 #include <ArduinoJson.h>
 #include "clock.h"
+#include "json_in.h"
 
 constexpr int LINE_LEN = 12;  // fits "SEV RB73", "FBU 4550"
 
@@ -49,9 +50,9 @@ bool lineAllowed(const char* line, char dir, const char* allowedCsv);
 bool isWanted(const Departure& d, const Wanted& w);
 uint32_t hashText(const char* s, uint32_t start = 2166136261u);  // FNV-1a
 uint32_t trackId(const char* place, const char* platform);       // never 0 unless both are empty
-void stationBoardFilter(JsonDocument& filter);
-// When out is full, departures before `from` (too soon to walk there) make room for later ones. -1 if err != OK
-int parseStationBoard(JsonDocument& doc, const Wanted& want, Departure* out, int max, Secs from = 0);
+// HAFAS. seen = departures in the answer, also the unwanted ones; -1 on an error.
+// When out is full, departures before `from` (too soon to walk there) make room for later ones.
+int readStationBoard(JsonIn& in, const Wanted& want, int& seen, Departure* out, int max, Secs from = 0);
 bool makeRoom(Departure* out, int& n, int max, Secs from);  // false = full
 Secs effective(const Departure& d);  // real time if known, else timetable
 int delayMin(const Departure& d);    // whole minutes late, 0 if on time or early

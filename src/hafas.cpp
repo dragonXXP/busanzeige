@@ -7,14 +7,14 @@ static void header(JsonDocument& req, const Provider& p) {
   req["lang"] = "de";
 }
 
-static bool post(const char* endpoint, JsonDocument& req, JsonDocument& filter, JsonDocument& doc) {
+static String text(JsonDocument& req) {
   String body;
   serializeJson(req, body);
-  return httpJson(endpoint, body.c_str(), filter, doc);
+  return body;
 }
 
 int hafasStationBoard(const Provider& p, const char* lid, const Wanted& want, int limit, int& seen, Departure* out, int max, Secs from) {
-  JsonDocument req, filter, doc;
+  JsonDocument req;
   header(req, p);
   JsonObject r = req["svcReqL"].add<JsonObject>();
   r["meth"] = "StationBoard";
@@ -22,10 +22,8 @@ int hafasStationBoard(const Provider& p, const char* lid, const Wanted& want, in
   r["req"]["stbLoc"]["lid"] = lid;
   r["req"]["maxJny"] = limit;  // lines and platforms are filtered here, not by the server
   r["req"]["dur"] = 1440;      // a whole day: on a quiet evening the next bus leaves tomorrow
-  stationBoardFilter(filter);
-  if (!post(p.endpoint, req, filter, doc)) return -1;
-  seen = doc["svcResL"][0]["res"]["jnyL"].size();
-  return parseStationBoard(doc, want, out, max, from);
+  int n = -1;
+  return httpRead(p.endpoint, text(req).c_str(), [&](JsonIn& in) { return (n = readStationBoard(in, want, seen, out, max, from)) >= 0; }) ? n : -1;
 }
 
 int hafasSearch(const Provider& p, const char* query, JsonDocument& result) {
@@ -43,7 +41,7 @@ int hafasSearch(const Provider& p, const char* query, JsonDocument& result) {
   JsonObject loc = f["res"]["match"]["locL"].add<JsonObject>();
   loc["name"] = true;
   loc["lid"] = true;
-  if (!post(p.endpoint, req, filter, doc)) return -1;
+  if (!httpJson(p.endpoint, text(req).c_str(), filter, doc)) return -1;
   JsonObject s = doc["svcResL"][0];
   if (strcmp(s["err"] | "", "OK")) return -1;
   JsonArray outArr = result.to<JsonArray>();

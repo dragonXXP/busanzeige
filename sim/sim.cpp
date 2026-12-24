@@ -284,7 +284,7 @@ void WebServer::send(int c, const char* t, const String& b) {
   extra.clear();
 }
 void WebServer::sendContent(const char* b, size_t n) {
-  if (n) return void(body.append(b, n));
+  if (n && body.append(b, n).size() < expected) return;
   streaming = false;
   reply(req.fd, code, type.c_str(), body, extra);
   extra.clear();

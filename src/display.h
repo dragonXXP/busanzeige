@@ -35,15 +35,15 @@ struct Motion {  // a moment on the way from one board to the next
   const Board& from;
   float t;     // 0..1
   bool back;   // the list moves down (leafing back)
-  bool taken;  // the vehicle has already taken the first row
+  int taken;   // this row was already taken by the vehicle, -1 = none
 };
 struct Region {  // what differs between two boards
   bool head;
   int first, last;  // rows; first > last = none
 };
-Region boardChanges(const Board& a, const Board& b, const Settings& s, bool taken);
+Region boardChanges(const Board& a, const Board& b, const Settings& s, int taken);
 void drawMotion(const Board& b, const Settings& s, const Motion& m, const Region& r);
-void drawCarScene(const Board& b, const Settings& s, uint32_t ms);  // the vehicle in the first row
+void drawCarScene(const Board& b, const Settings& s, int row, uint32_t ms);  // the vehicle stops in that row
 void drawSnow(const Board& b, const Settings& s, int step);
 // Texts that are too long. Everything painted on the screen shows them where they are at that moment.
 bool scrollStep(const Board& b, uint32_t now, bool moving);  // true = some have moved; moving = rows of the last board are still around

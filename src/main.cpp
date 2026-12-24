@@ -84,7 +84,7 @@ static void showBoard() {
   now.page = page;
   now.dark = dark;
   if (page) copyStr(now.title, "Danach", sizeof now.title);
-  stageShow(now, settings, repaint, !wantedBacklight());
+  stageShow(now, settings, {scratch, n, t}, repaint, !wantedBacklight());
   repaint = false;
 }
 

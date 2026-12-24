@@ -6,20 +6,15 @@ int efaBoard(const char* base, const char* stopId, const Wanted& want, int limit
   String url = String(base) +
                "XML_DM_REQUEST?outputFormat=rapidJSON&type_dm=stop&mode=direct&useRealtime=1&limit=" + String(limit) +
                "&name_dm=" + urlEncode(stopId);
-  JsonDocument filter, doc;
-  efaDepartureFilter(filter);
-  if (!httpJson(url.c_str(), nullptr, filter, doc)) return -1;
-  seen = doc["stopEvents"].size();
-  return parseEfaDepartures(doc, want, out, max, from);
+  int n = -1;
+  return httpRead(url.c_str(), nullptr, [&](JsonIn& in) { return (n = readEfaDepartures(in, want, seen, out, max, from)) >= 0; }) ? n : -1;
 }
 
 int efaLines(const char* base, const char* stopId, LineInfo* out, int n, int max) {
   String url = String(base) + "XML_SERVINGLINES_REQUEST?outputFormat=rapidJSON&type_sl=stopID&mode=odv&name_sl=" +
                urlEncode(stopId);
-  JsonDocument filter, doc;
-  efaLineFilter(filter);
-  if (!httpJson(url.c_str(), nullptr, filter, doc)) return n;  // the lines from the departures are still useful
-  return parseEfaLines(doc, out, n, max);
+  httpRead(url.c_str(), nullptr, [&](JsonIn& in) { return n = readEfaLines(in, out, n, max), true; });
+  return n;  // without an answer the lines from the departures are still useful
 }
 
 int efaSearch(const char* base, const char* query, JsonDocument& result) {

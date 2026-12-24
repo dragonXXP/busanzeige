@@ -18,9 +18,7 @@ Secs isoUtcSecs(const char* s) {
   return utcSecs(n(0, 4), n(5, 2), n(8, 2), n(11, 2), n(14, 2), hasSecs ? n(17, 2) : 0);
 }
 
-void efaDepartureFilter(JsonDocument& f) {
-  f.clear();
-  JsonObject e = f["stopEvents"].add<JsonObject>();
+static void departureFilter(JsonDocument& e) {
   e["departureTimePlanned"] = true;
   e["departureTimeEstimated"] = true;
   e["isCancelled"] = true;
@@ -59,25 +57,27 @@ static bool hasStatus(JsonVariant st, const char* want) {
   return false;
 }
 
-int parseEfaDepartures(JsonDocument& doc, const Wanted& want, Departure* out, int max, Secs from) {
-  JsonVariant events = doc["stopEvents"];
-  if (!events.is<JsonArray>()) return -1;
+int readEfaDepartures(JsonIn& in, const Wanted& want, int& seen, Departure* out, int max, Secs from) {
+  JsonDocument filter;
+  departureFilter(filter);
   int n = 0;
-  for (JsonObject e : events.as<JsonArray>()) {
-    if (!makeRoom(out, n, max, from)) break;
+  seen = 0;
+  const bool ok = in.find("stopEvents") && in.each(filter, [&](JsonObject e) {
+    seen++;
+    if (!makeRoom(out, n, max, from)) return;
     JsonVariant line = e["transportation"];
     const char* number = efaNumber(line);
     Secs plan = isoUtcSecs(e["departureTimePlanned"] | "");
-    if (!*number || plan < 0) continue;
+    if (!*number || plan < 0) return;
     Secs real = isoUtcSecs(e["departureTimeEstimated"] | "");
-    if (real >= 0 && real - plan > MAX_PLAUSIBLE_DELAY_MIN * 60) continue;
+    if (real >= 0 && real - plan > MAX_PLAUSIBLE_DELAY_MIN * 60) return;
     Departure& d = out[n];
     copyStr(d.line, number, sizeof d.line);
     d.dir = efaDir(line["id"] | "");
     const char* platform = e["location"]["properties"]["platform"] | "";
     copyStr(d.platform, platform, sizeof d.platform);
     d.track = trackId(e["location"]["id"] | "", platform);
-    if (!isWanted(d, want)) continue;
+    if (!isWanted(d, want)) return;
     d.kind = efaKind(line);
     d.op = efaOperator(line);
     copyStr(d.dest, line["destination"]["name"] | "", sizeof d.dest);
@@ -86,13 +86,11 @@ int parseEfaDepartures(JsonDocument& doc, const Wanted& want, Departure* out, in
     d.stop = 0;
     d.cancelled = (e["isCancelled"] | false) || hasStatus(e["realtimeStatus"], "TRIP_CANCELLED");
     n++;
-  }
-  return n;
+  });
+  return ok ? n : -1;
 }
 
-void efaLineFilter(JsonDocument& f) {
-  f.clear();
-  JsonObject l = f["lines"].add<JsonObject>();
+static void lineFilter(JsonDocument& l) {
   l["number"] = true;
   l["disassembledName"] = true;
   l["id"] = true;
@@ -103,12 +101,14 @@ void efaLineFilter(JsonDocument& f) {
   l["product"]["name"] = true;
 }
 
-int parseEfaLines(JsonDocument& doc, LineInfo* out, int n, int max) {
-  for (JsonObject l : doc["lines"].as<JsonArray>()) {
+int readEfaLines(JsonIn& in, LineInfo* out, int n, int max) {
+  JsonDocument filter;
+  lineFilter(filter);
+  if (in.find("lines")) in.each(filter, [&](JsonObject l) {
     char line[LINE_LEN];
     copyStr(line, efaNumber(l), sizeof line);  // cut like the departures, so they still match
     n = addLine(out, n, max, line, efaDir(l["id"] | ""), l["destination"]["name"] | "", efaKind(l), efaOperator(l));
-  }
+  });
   sortLines(out, n);
   return n;
 }

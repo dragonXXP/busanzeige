@@ -4,15 +4,16 @@
 #include <cstring>
 #include <set>
 #include <string>
+#include "../text_in.h"
 #include "departures.h"
 
-static JsonDocument doc;
+static std::string doc;
+static int seen;
 
-static void loadJson(const char* json) {
-  JsonDocument filter;
-  stationBoardFilter(filter);
-  doc.clear();
-  TEST_ASSERT_FALSE(deserializeJson(doc, json, DeserializationOption::Filter(filter)));
+static void loadJson(const char* json) { doc = json; }
+static int parseStationBoard(const std::string& json, const Wanted& want, Departure* out, int max, Secs from = 0) {
+  TextIn in(json);
+  return readStationBoard(in, want, seen, out, max, from);
 }
 
 static void loadFixture(const char* path = "test/fixtures/stationboard_dreiecksplatz.json") {
@@ -140,10 +141,34 @@ void test_parse_emptyList() {
   loadJson(R"({"svcResL":[{"err":"OK","res":{"common":{"prodL":[]},"jnyL":[]}}]})");
   TEST_ASSERT_EQUAL(0, parseStationBoard(doc, "", out, 4));
 }
+void test_parse_cut_off() {  // a board must not go empty because the connection broke
+  Departure out[4];
+  const std::string whole = R"({"svcResL":[{"err":"OK","res":{"common":{"prodL":[{"name":"5"}]},"type":"DEP","jnyL":[
+    {"prodX":0,"dirTxt":"A","date":"20261124","stbStop":{"dTimeS":"120000"}},{"prodX":0,"dirTxt":"B","date":"20261124","stbStop":{"dTimeS":"121000"}}]}}]})";
+  for (size_t cut = 0; cut <= whole.find("]}}]}"); cut++) {
+    TextIn in(whole, cut);
+    TEST_ASSERT_EQUAL(-1, readStationBoard(in, "", seen, out, 4));
+  }
+  TEST_ASSERT_EQUAL(2, parseStationBoard(whole, "", out, 4));
+  TEST_ASSERT_EQUAL(0, parseStationBoard(R"({"svcResL":[{"err":"OK","res":{"common":{"prodL":[]},"type":"DEP"}}]})", "", out, 4));  // nothing leaves today
+}
+void test_common_any_order() {  // unknown tables in between, nested and with brackets in their texts
+  Departure out[2];
+  TEST_ASSERT_EQUAL(2, parseStationBoard(R"({"svcResL":[{"meth":"StationBoard","res":{"common":{"himL":[{"a":"]}\"{","b":[1,{"c":-2.5e3}]}],"n":12,"t":true,
+    "a name that is longer than the others":null,"prodL":[{"name":"Bus M41","oprX":0},{"name":"U2","oprX":7}],"remL":[],"opL":[{"name":"Berliner Verkehrsbetriebe"}],"locL":[{"extId":"1"}],"z":3},"jnyL":[
+    {"prodX":0,"dirTxt":"A","date":"20261124","stbStop":{"locX":0,"dTimeS":"120000","dPltfS":{"txt":"2"}}},{"prodX":9,"dirTxt":"B","date":"20261124","stbStop":{"locX":5,"dTimeS":"121000"}}]},"err":"OK"}]})", "", out, 2));
+  TEST_ASSERT_EQUAL_STRING("M41", out[0].line);
+  TEST_ASSERT_TRUE(out[0].op);
+  TEST_ASSERT_EQUAL(trackId("1", "2"), out[0].track);
+  TEST_ASSERT_EQUAL_STRING("?", out[1].line);  // points into nothing
+  TEST_ASSERT_EQUAL(0, out[1].op);
+  TEST_ASSERT_EQUAL(0, out[1].track);
+}
 void test_parse_maxRespected() {
   loadFixture();
   Departure out[3];
   TEST_ASSERT_EQUAL(3, parseStationBoard(doc, "", out, 3));
+  TEST_ASSERT_TRUE(seen > 3);  // counts all of them
 }
 void test_delay_early() {
   Departure d{};
@@ -267,13 +292,11 @@ void test_tracks() {
   TEST_ASSERT_EQUAL(10, t[0].n);  // enough to recognize the direction
 }
 void test_hafas_platform() {
-  JsonDocument f, d;
-  stationBoardFilter(f);
-  deserializeJson(d, R"({"svcResL":[{"err":"OK","res":{"common":{"locL":[{"extId":"900100003"},{"extId":"900100703"}],"opL":[{"name":"Berliner Verkehrsbetriebe"}],
+  const char* d = R"({"svcResL":[{"err":"OK","res":{"common":{"locL":[{"extId":"900100003"},{"extId":"900100703"}],"opL":[{"name":"Berliner Verkehrsbetriebe"}],
     "prodL":[{"name":"U2","oprX":0,"prodCtx":{"catOutL":"U       "}},{"name":"Bus 200","prodCtx":{"catOutL":"Bus"}}]},"jnyL":[
     {"prodX":0,"dirTxt":"Pankow","dirFlg":"1","date":"20261224","stbStop":{"locX":1,"dTimeS":"190000","dPltfS":{"type":"PL","txt":"2"}}},
     {"prodX":1,"dirTxt":"Zoo","dirFlg":"2","date":"20261224","stbStop":{"locX":0,"dTimeS":"190100","dPlatfS":"Pos. 1"}},
-    {"prodX":1,"dirTxt":"Nirgends","date":"20261224","stbStop":{"dTimeS":"190200"}}]}}]})", DeserializationOption::Filter(f));
+    {"prodX":1,"dirTxt":"Nirgends","date":"20261224","stbStop":{"dTimeS":"190200"}}]}}]})";
   Departure out[4];
   TEST_ASSERT_EQUAL(3, parseStationBoard(d, "", out, 4));
   TEST_ASSERT_TRUE(Kind::METRO == out[0].kind && out[0].op && Kind::BUS == out[1].kind && !out[1].op);
@@ -312,5 +335,7 @@ int main() {
   RUN_TEST(test_parse_vbb);
   RUN_TEST(test_tracks);
   RUN_TEST(test_hafas_platform);
+  RUN_TEST(test_parse_cut_off);
+  RUN_TEST(test_common_any_order);
   return UNITY_END();
 }

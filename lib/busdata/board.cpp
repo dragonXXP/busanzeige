@@ -6,10 +6,14 @@
 
 int goneAfter(const Settings& s) { return s.look.train ? GONE_AFTER - CAR_LEAD : GONE_AFTER; }
 
-static void fillRow(BoardRow& r, const Departure& d, const Settings& s, int walk, Secs now) {
+static uint32_t keyOf(const Departure& d, const char* dest) {
   char when[24];
   snprintf(when, sizeof when, "%d|%ld", d.stop, long(d.plan));
-  r.key = hashText(d.dest, hashText(d.line, hashText(when)));
+  return hashText(dest, hashText(d.line, hashText(when)));
+}
+
+static void fillRow(BoardRow& r, const Departure& d, const Settings& s, int walk, Secs now) {
+  r.key = keyOf(d, d.dest);
   r.car = carFor(s, d.line, d.kind, d.op);
   const Secs left = effective(d) - now;
   copyStr(r.line, d.line, sizeof r.line);
@@ -43,25 +47,34 @@ static bool isMissed(const Departure& d, const Settings& s, Secs now) {
   return left >= -goneAfter(s) && walkTo(d, s) && left < walkTo(d, s) * 60;
 }
 
-int fillRows(Board& b, const Departure* deps, int n, const Settings& s, Secs now, int page) {
-  const int rows = std::min<int>(s.look.rows, MAX_ROWS), skip = page * rows;
+static int rowsOf(const Settings& s) { return std::min<int>(s.look.rows, MAX_ROWS); }
+
+// calls f for all departures that belong on the board, on any page
+template <class F>
+static void eachComing(const Departure* deps, int n, const Settings& s, Secs now, F f) {
   // with a long walk the missed ones would fill the board: only the latest of them stay
-  int total = 0, missed = 0;
+  int missed = 0;
   for (int i = 0; i < n; i++) missed += isMissed(deps[i], s, now);
-  int hidden = s.look.showMissed ? missed - std::max(rows / 3, 1) : missed;
-  b.n = 0;
+  int hidden = s.look.showMissed ? missed - std::max(rowsOf(s) / 3, 1) : missed;
   for (int i = 0; i < n; i++) {
-    const Departure& d = deps[i];
-    const Secs left = effective(d) - now;
-    if (left < -goneAfter(s)) continue;
-    if (isMissed(d, s, now) && hidden-- > 0) continue;
-    if (total++ < skip || b.n >= rows) continue;
+    if (effective(deps[i]) - now < -goneAfter(s)) continue;
+    if (isMissed(deps[i], s, now) && hidden-- > 0) continue;
+    f(deps[i]);
+  }
+}
+
+int fillRows(Board& b, const Departure* deps, int n, const Settings& s, Secs now, int page) {
+  const int rows = rowsOf(s), skip = page * rows;
+  int total = 0;
+  b.n = 0;
+  eachComing(deps, n, s, now, [&](const Departure& d) {
+    if (total++ < skip || b.n >= rows) return;
     BoardRow& r = b.rows[b.n++];
     memset(&r, 0, sizeof r);
     fillRow(r, d, s, walkTo(d, s), now);
     for (int k = 0; k < b.n - 1; k++)
       if (b.rows[k].key == r.key) r.key++, k = -1;  // the same trip twice
-  }
+  });
   return total;
 }
 
@@ -71,19 +84,35 @@ int rowOf(const Board& b, uint32_t key) {
   return -1;
 }
 
-bool takenAway(const Board& a, const Board& b) {
-  if (a.page || b.page || !a.n || rowOf(b, a.rows[0].key) >= 0) return false;
-  const BoardRow& r = a.rows[0];
-  if (r.flags & ROW_CANCELLED) return false;
+static bool isRow(const BoardRow& r, uint32_t key) { return r.key - key < MAX_ROWS; }  // see "the same trip twice"
+
+int leavingRow(const Board& a, const Board& b, const Upcoming& up, const Settings& s, int start) {
+  if (a.page || b.page) return -1;
   int gone = 0;
   for (int i = 0; i < a.n; i++) gone += rowOf(b, a.rows[i].key) < 0;
-  return (gone <= 2 || gone < a.n) && (!strcmp(r.mins, "jetzt") || r.flags & (ROW_GO | ROW_MISSED));  // else the timetable changed
+  if (gone > 2 && gone == a.n) return -1;  // the timetable changed
+  for (int i = start; i < a.n; i++) {
+    const BoardRow& r = a.rows[i];
+    if (r.flags & ROW_CANCELLED || rowOf(b, r.key) >= 0) continue;
+    bool comes = false, known = false;
+    eachComing(up.deps, up.n, s, up.now, [&](const Departure& d) {
+      const uint32_t key = keyOf(d, d.dest);
+      comes |= isRow(r, key) || (isRow(r, keyOf(d, r.dest)) && rowOf(a, key) < 0);  // further down now, or with a new destination
+    });
+    if (comes) continue;
+    for (int k = 0; k < up.n; k++) known |= isRow(r, keyOf(up.deps[k], up.deps[k].dest));
+    // The network no longer lists it: it left early if it was due, or if later ones of its stop are still there.
+    known |= !strcmp(r.mins, "jetzt") || r.flags & (ROW_GO | ROW_MISSED);
+    for (int k = i + 1; k < a.n; k++) known |= a.rows[k].stop == r.stop && rowOf(b, a.rows[k].key) >= 0;
+    if (known) return i;
+  }
+  return -1;
 }
 
-void dropFirst(Board& b) {
-  if (!b.n) return;
+void dropRow(Board& b, int row) {
+  if (row < 0 || row >= b.n) return;
   b.n--;
-  memmove(b.rows, b.rows + 1, b.n * sizeof b.rows[0]);
+  memmove(b.rows + row, b.rows + row + 1, (b.n - row) * sizeof b.rows[0]);
   memset(b.rows + b.n, 0, sizeof b.rows[0]);
 }
 

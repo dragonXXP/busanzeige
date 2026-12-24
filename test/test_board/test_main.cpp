@@ -175,6 +175,12 @@ static void board(Board& out, const Departure* d, int n, Secs now, int page = 0)
   out.page = page;
   fillRows(out, d, n, s, now, page);
 }
+static Departure moved(int plan, int real) {
+  Departure d = dep(plan);
+  d.real = NOW + real;
+  return d;
+}
+static int leaves(const Board& a, const Board& b, const Departure* d, int n, Secs now) { return leavingRow(a, b, Upcoming{d, n, now}, s); }
 void test_leaving() {  // which vehicle comes, and when
   reset();
   Board a, z;
@@ -182,32 +188,30 @@ void test_leaving() {  // which vehicle comes, and when
   board(a, d, 4, NOW);
   board(z, d, 4, NOW + 6);
   TEST_ASSERT_EQUAL(4, z.n);
-  TEST_ASSERT_FALSE(takenAway(a, z));  // still there
-  board(z, d, 4, NOW + 8);             // 13 s after its time: it gets 8 s to come and go, so it is over at 20 s as ever
+  TEST_ASSERT_EQUAL(-1, leaves(a, z, d, 4, NOW + 6));  // still there
+  board(z, d, 4, NOW + 8);  // 13 s after its time: it gets 8 s to come and go, so it is over at 20 s as ever
   TEST_ASSERT_EQUAL(3, z.n);
-  TEST_ASSERT_TRUE(takenAway(a, z));
+  TEST_ASSERT_EQUAL(0, leaves(a, z, d, 4, NOW + 8));
   TEST_ASSERT_EQUAL(a.rows[1].key, z.rows[0].key);
-  dropFirst(a);
+  dropRow(a, 0);
   TEST_ASSERT_EQUAL(0, rowOf(a, z.rows[0].key));
   TEST_ASSERT_EQUAL(3, a.n);
   board(a, d, 4, NOW);
   board(z, d, 4, NOW + 8, 1);
-  TEST_ASSERT_FALSE(takenAway(a, z));  // somebody turned the page
+  TEST_ASSERT_EQUAL(-1, leaves(a, z, d, 4, NOW + 8));  // somebody turned the page
   d[0].cancelled = true;
   board(a, d, 4, NOW);
   board(z, d, 4, NOW + 8);
-  TEST_ASSERT_FALSE(takenAway(a, z));  // nothing comes
+  TEST_ASSERT_EQUAL(-1, leaves(a, z, d, 4, NOW + 8));  // nothing comes
   d[0].cancelled = false;
   board(a, d, 4, NOW);
   Departure other[] = {dep(1300), dep(1400), dep(1500), dep(1600)};
   board(z, other, 4, NOW);
-  TEST_ASSERT_FALSE(takenAway(a, z));  // a new timetable, nobody left
-  board(a, d + 1, 3, NOW);
-  board(z, d + 2, 2, NOW);
-  TEST_ASSERT_FALSE(takenAway(a, z));  // vanished long before its time
+  TEST_ASSERT_EQUAL(-1, leaves(a, z, other, 4, NOW));  // a new timetable, nobody left
   memset(&a, 0, sizeof a);
-  dropFirst(a);
+  dropRow(a, 0);
   TEST_ASSERT_EQUAL(0, a.n);
+  TEST_ASSERT_EQUAL(-1, leaves(a, z, other, 4, NOW));
 }
 void test_leaving_on_foot() {  // out of reach = gone as well
   reset();
@@ -216,7 +220,64 @@ void test_leaving_on_foot() {  // out of reach = gone as well
   Departure d[] = {dep(301), dep(900)};
   board(a, d, 2, NOW);
   board(z, d, 2, NOW + 5);
-  TEST_ASSERT_TRUE(takenAway(a, z));
+  TEST_ASSERT_EQUAL(0, leaves(a, z, d, 2, NOW + 5));
+  Departure early[] = {dep(600), dep(900)}, late[] = {moved(600, 280), dep(900)};  // the forecast jumps past "leave now"
+  board(a, early, 2, NOW);
+  TEST_ASSERT_EQUAL(0, a.rows[0].flags & ROW_GO);
+  board(z, late, 2, NOW);
+  TEST_ASSERT_EQUAL(1, z.n);
+  TEST_ASSERT_EQUAL(0, leaves(a, z, late, 2, NOW));
+  s.look.showMissed = true;  // only the latest missed one stays: the vehicle comes when a row goes, not before
+  Departure two[] = {dep(200), dep(301), dep(900)};
+  board(a, two, 3, NOW);
+  TEST_ASSERT_EQUAL(3, a.n);
+  board(z, two, 3, NOW + 5);
+  TEST_ASSERT_EQUAL(2, z.n);
+  TEST_ASSERT_EQUAL(0, leaves(a, z, two, 3, NOW + 5));
+}
+void test_leaving_further_down() {  // a long walk to one stop, a short one to the other
+  reset();
+  s.count = 2;
+  copyStr(s.stops[1].lines, "9", sizeof s.stops[1].lines);
+  s.stops[1].walk = 8;
+  Departure d[] = {dep(60), dep(481), dep(482), dep(1200)};
+  d[1].stop = d[2].stop = 1;
+  d[2].plan++;
+  Board a, z;
+  board(a, d, 4, NOW);
+  board(z, d, 4, NOW + 3);
+  TEST_ASSERT_EQUAL(2, z.n);
+  const Upcoming up = {d, 4, NOW + 3};
+  TEST_ASSERT_EQUAL(1, leavingRow(a, z, up, s));
+  TEST_ASSERT_EQUAL(2, leavingRow(a, z, up, s, 2));  // both, one after the other
+  TEST_ASSERT_EQUAL(-1, leavingRow(a, z, up, s, 3));
+  dropRow(a, 1);
+  TEST_ASSERT_EQUAL(1, leavingRow(a, z, up, s));
+  dropRow(a, 1);
+  TEST_ASSERT_EQUAL(-1, leavingRow(a, z, up, s));
+}
+void test_not_leaving() {  // rows that go although their train still comes
+  reset();
+  s.look.rows = 3;
+  Board a, z;
+  Departure d[] = {dep(100), dep(200), dep(300)};
+  board(a, d, 3, NOW);
+  Departure more[] = {dep(50), dep(100), dep(200), dep(300)};
+  board(z, more, 4, NOW);
+  TEST_ASSERT_EQUAL(-1, rowOf(z, a.rows[2].key));
+  TEST_ASSERT_EQUAL(-1, leaves(a, z, more, 4, NOW));  // pushed off by an earlier one
+  Departure late[] = {dep(200), dep(300), dep(400), moved(100, 900)};
+  board(z, late, 4, NOW);
+  TEST_ASSERT_EQUAL(-1, leaves(a, z, late, 4, NOW));  // so late that it is on the next page
+  Departure renamed[] = {dep(100), dep(200), dep(300)};
+  copyStr(renamed[0].dest, "Umleitung", sizeof renamed[0].dest);
+  board(z, renamed, 3, NOW);
+  TEST_ASSERT_EQUAL(-1, rowOf(z, a.rows[0].key));
+  TEST_ASSERT_EQUAL(-1, leaves(a, z, renamed, 3, NOW));
+  board(z, d, 2, NOW);
+  TEST_ASSERT_EQUAL(-1, leaves(a, z, d, 2, NOW));  // the answer was shorter this time
+  board(z, d + 1, 2, NOW);
+  TEST_ASSERT_EQUAL(0, leaves(a, z, d + 1, 2, NOW));  // it left early: the network no longer lists it
 }
 void test_keys() {  // a delay changes the time, not the trip
   reset();
@@ -245,6 +306,8 @@ int main() {
   RUN_TEST(test_themes);
   RUN_TEST(test_leaving);
   RUN_TEST(test_leaving_on_foot);
+  RUN_TEST(test_leaving_further_down);
+  RUN_TEST(test_not_leaving);
   RUN_TEST(test_keys);
   return UNITY_END();
 }

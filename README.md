@@ -57,7 +57,7 @@ Alles einzeln abschaltbar, ohne sie springt die Anzeige wie früher.
 
 - **Weiche Übergänge:** Zeilen rücken auf, Seiten schieben sich, Minuten rollen weiter, die Helligkeit blendet über.
 - **Lange Ziele gleiten hin und her:** Sie behalten ihre Größe. Ausgeschaltet werden sie kleiner und dann gekürzt.
-- **Fahrzeug holt die oberste Abfahrt ab:** Es fährt ein, öffnet die Türen, jemand steigt ein, und es nimmt die Zeile mit. „Ausprobieren“ zeigt es sofort.
+- **Fahrzeug holt jede Abfahrt ab:** Es fährt ein, öffnet die Türen, jemand steigt ein, und es nimmt die Zeile mit. Es kommt in jeder Zeile und immer, wenn eine Abfahrt verschwindet, auch wenn sie zu Fuß nicht mehr zu schaffen ist. Nur ausfallende Fahrten holt niemand ab. „Ausprobieren“ zeigt es sofort.
 
 ![Die 41 Fahrzeuge](docs/bilder/fahrzeuge.png)
 

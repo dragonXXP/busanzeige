@@ -1,6 +1,7 @@
 #include "net.h"
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
+#include <esp_heap_caps.h>
 #include "body_reader.h"
 
 static std::mutex busy;
@@ -19,6 +20,13 @@ struct TlsSource {
     }
     return 0;
   }
+};
+
+struct Answer : JsonIn {
+  BodyReader<TlsSource>& body;
+  explicit Answer(BodyReader<TlsSource>& b) : body(b) {}
+  size_t more(char* out, size_t n) override { return body.readBytes(out, n); }
+  bool broken() override { return body.failed(); }
 };
 
 static int request(const char* url, const char* postBody) {
@@ -42,7 +50,7 @@ static int request(const char* url, const char* postBody) {
   }
 }
 
-bool httpJson(const char* url, const char* postBody, JsonDocument& filter, JsonDocument& doc) {
+bool httpRead(const char* url, const char* postBody, const std::function<bool(JsonIn&)>& use) {
   std::lock_guard<std::mutex> l(busy);
   tls.setInsecure();  // public timetable data; avoids bricking on certificate rotation
   tls.setHandshakeTimeout(8);  // core default is 120 s
@@ -56,17 +64,12 @@ bool httpJson(const char* url, const char* postBody, JsonDocument& filter, JsonD
     encoding.toLowerCase();
     TlsSource source;
     const bool chunked = encoding == "chunked";
-    if (!chunked && http.getSize() < 0) {  // body without a length ends with the connection
-      BodyReader<TlsSource> body(source, 0x7FFFFFFF);
-      ok = !deserializeJson(doc, body, DeserializationOption::Filter(filter));
-      tls.stop();
-    } else {
-      BodyReader<TlsSource> body(source, chunked ? -1 : http.getSize());
-      const DeserializationError e = deserializeJson(doc, body, DeserializationOption::Filter(filter));
-      ok = !e;
-      if (e) Serial.printf("json: %s\n", e.c_str());
-      if (e || !body.finish()) tls.stop();
-    }
+    const bool endless = !chunked && http.getSize() < 0;  // body without a length ends with the connection
+    BodyReader<TlsSource> body(source, chunked ? -1 : endless ? 0x7FFFFFFF : http.getSize());
+    Answer answer(body);
+    ok = use(answer);
+    if (!ok) Serial.printf("bad answer, heap=%u\n", freeHeap());
+    if (!ok || endless || !body.finish()) tls.stop();
   } else {
     Serial.printf("http %d %s\n", code, url);
     tls.stop();
@@ -74,6 +77,14 @@ bool httpJson(const char* url, const char* postBody, JsonDocument& filter, JsonD
   http.end();
   return ok;
 }
+
+bool httpJson(const char* url, const char* postBody, JsonDocument& filter, JsonDocument& doc) {
+  return httpRead(url, postBody, [&](JsonIn& in) { return in.get(doc, filter); });
+}
+
+unsigned freeHeap() { return heap_caps_get_free_size(MALLOC_CAP_8BIT); }
+unsigned leastHeap() { return heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT); }
+unsigned largestBlock() { return heap_caps_get_largest_free_block(MALLOC_CAP_8BIT); }
 
 std::unique_lock<std::mutex> netPause() {
   std::unique_lock<std::mutex> l(busy);

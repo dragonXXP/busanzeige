@@ -1,13 +1,12 @@
 #pragma once
 #include <ArduinoJson.h>
 #include "departures.h"
+#include "json_in.h"
 
 constexpr int MAX_PLAUSIBLE_DELAY_MIN = 120;  // VMS feed has stale trips with +6 h estimates
 
 Secs isoUtcSecs(const char* iso);  // "2026-12-03T14:36:12Z"; -1 on bad format
-void efaDepartureFilter(JsonDocument& f);
-int parseEfaDepartures(JsonDocument& doc, const Wanted& want, Departure* out, int max, Secs from = 0);  // from: see parseStationBoard; -1 if no stopEvents
-void efaLineFilter(JsonDocument& f);
-int parseEfaLines(JsonDocument& doc, LineInfo* out, int n, int max);  // adds to the n lines already in out
+int readEfaDepartures(JsonIn& in, const Wanted& want, int& seen, Departure* out, int max, Secs from = 0);  // see readStationBoard; -1 if no stopEvents
+int readEfaLines(JsonIn& in, LineInfo* out, int n, int max);  // adds to the n lines already in out
 void efaStopFilter(JsonDocument& f);
 int parseEfaStops(JsonDocument& doc, JsonArray out, int max);  // appends {name, lid} for type=="stop", best match first

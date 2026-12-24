@@ -9,7 +9,10 @@ enum class Move { NONE, CAR, GLIDE };
 static Move move = Move::NONE;
 static Board shown, from;  // what the screen shows (or will, at the end of the movement); where it started
 static Region region;
-static bool taken = false;  // the vehicle took the first row of `shown` along
+static int empty = -1;  // the row of `from` that the vehicle took along
+static int carRow = 0;      // where the vehicle stops
+static int taken = -1;      // the row of `shown` that it took along, -1 = none
+static uint32_t fetched[8];  // these had their vehicle: should the forecast bring them back, they go without
 static bool asleep = false;  // the screen is off
 static bool trial = false, wish = false;  // somebody wants to see the vehicle now
 static uint32_t started = 0, painted = 0, length = 0, frames = 0, busyMs = 0;
@@ -26,7 +29,9 @@ static void start(Move m, uint32_t ms) {
 static void glide(const Board& next, const Settings& s) {
   from = shown;
   shown = next;
-  region = boardChanges(from, shown, s, taken);
+  empty = taken;
+  region = boardChanges(from, shown, s, empty);
+  taken = -1;
   start(Move::GLIDE, from.page != shown.page ? ROW_MS + 3 * STEP_MS : ROW_MS + STEP_MS * (region.last > region.first));
 }
 
@@ -35,32 +40,59 @@ int stageFrameMs() { return frameMs; }
 
 void stageStop() {
   move = Move::NONE;
-  taken = trial = false;
+  taken = -1, trial = false;
   shown = Board{};  // no snow on other screens
   scrollReset();
 }
 
-void stageShow(const Board& next, const Settings& s, bool repaint, bool still) {
-  asleep = still;
-  if (repaint) stageStop();
-  else if (stageBusy() || (!taken && !memcmp(&next, &shown, sizeof next))) return;
-  if (!repaint && !still) {
-    if (s.look.train && !taken && takenAway(shown, next)) return start(Move::CAR, SCENE_MS);
-    if (s.look.smooth) return glide(next, s);
-  }
+static void change(const Board& next, const Settings& s, bool smooth) {
+  if (smooth) return glide(next, s);
   drawBoard(next, s);
   shown = next;
-  taken = false;
+  taken = -1;
+}
+
+static void moveUp(const Settings& s) {  // only closes the gap
+  static Board rest;
+  rest = shown;
+  dropRow(rest, taken);
+  change(rest, s, s.look.smooth);
+}
+
+static bool hadItsCar(uint32_t key) {
+  for (uint32_t k : fetched)
+    if (k == key) return true;
+  return false;
+}
+
+static void sendCar(int row) {
+  carRow = row;
+  start(Move::CAR, SCENE_MS);
+}
+
+void stageShow(const Board& next, const Settings& s, const Upcoming& up, bool repaint, bool still) {
+  asleep = still;
+  if (repaint) stageStop();
+  else if (stageBusy() || (taken < 0 && !memcmp(&next, &shown, sizeof next))) return;
+  if (!repaint && !still && s.look.train)
+    for (int row = -1; (row = leavingRow(shown, next, up, s, row + 1)) >= 0;) {
+      if (row == taken || hadItsCar(shown.rows[row].key)) continue;
+      if (taken >= 0) return moveUp(s);  // the next one gets its vehicle after that
+      static uint8_t at = 0;
+      fetched[at++ % 8] = shown.rows[row].key;
+      return sendCar(row);
+    }
+  change(next, s, s.look.smooth && !repaint && !still);
 }
 
 void stagePlay() { wish = true; }
 
 static void drawFrame(const Settings& s, uint32_t now, uint32_t t) {
-  static const Region TOP = {false, 0, 0};
-  if (scrollStep(shown, now, true)) drawScroll(shown, s, move == Move::CAR ? &TOP : &region);  // the other rows don't wait
-  if (move == Move::CAR) return drawCarScene(shown, s, t);
+  const Region car = {false, carRow, carRow};
+  if (scrollStep(shown, now, true)) drawScroll(shown, s, move == Move::CAR ? &car : &region);  // the other rows don't wait
+  if (move == Move::CAR) return drawCarScene(shown, s, carRow, t);
   const float x = float(t) / length, e = x < 0.5f ? 4 * x * x * x : 1 - 4 * (1 - x) * (1 - x) * (1 - x);  // gently in and out
-  drawMotion(shown, s, Motion{from, t >= length ? 1.f : e, shown.page < from.page, taken}, region);
+  drawMotion(shown, s, Motion{from, t >= length ? 1.f : e, shown.page < from.page, empty}, region);
 }
 
 bool stageLoop(const Settings& s) {
@@ -68,9 +100,9 @@ bool stageLoop(const Settings& s) {
   if (move == Move::NONE) {
     if (asleep || !shown.n) return false;
     if (scrollStep(shown, now, false)) drawScroll(shown, s);
-    if (wish && !taken) {
+    if (wish && taken < 0) {
       wish = false, trial = true;
-      start(Move::CAR, SCENE_MS);
+      sendCar(0);
       return false;
     }
     static uint32_t flakes = 0;
@@ -87,14 +119,9 @@ bool stageLoop(const Settings& s) {
   Serial.printf("animation: %u frames, %d ms each\n", unsigned(frames), frameMs);
   const Move done = move;
   move = Move::NONE;
-  taken = done == Move::CAR;
+  if (done == Move::CAR) taken = carRow;
   if (!trial) return true;
   trial = false;
-  if (done == Move::CAR) {  // the others move up; then the real board brings the first one back
-    static Board rest;
-    rest = shown;
-    dropFirst(rest);
-    stageShow(rest, s, false);
-  }
+  if (done == Move::CAR) moveUp(s);  // then the real board brings the first one back
   return false;
 }

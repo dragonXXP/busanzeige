@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstring>
 #include <strings.h>
+#include <vector>
 #include "vehicles.h"
 
 void copyStr(char* dst, const char* src, size_t size) {
@@ -71,25 +72,61 @@ uint32_t hashText(const char* s, uint32_t h) {
   return h;
 }
 
-uint32_t trackId(const char* place, const char* platform) {
-  if (!*place && !*platform) return 0;
-  const uint32_t h = hashText(platform, hashText("|", hashText(place)));
+static const uint32_t NOWHERE = hashText("");
+static uint32_t trackAt(uint32_t place, const char* platform) {
+  if (place == NOWHERE && !*platform) return 0;
+  const uint32_t h = hashText(platform, hashText("|", place));
   return h ? h : 1;
 }
+uint32_t trackId(const char* place, const char* platform) { return trackAt(hashText(place), platform); }
 
-void stationBoardFilter(JsonDocument& f) {
-  f.clear();
-  JsonObject r = f["svcResL"].add<JsonObject>();
-  r["err"] = true;
-  JsonObject res = r["res"].to<JsonObject>();
-  JsonObject common = res["common"].to<JsonObject>();
-  JsonObject p = common["prodL"].add<JsonObject>();
-  p["name"] = true;
-  p["oprX"] = true;
-  p["prodCtx"]["catOutL"] = true;
-  common["opL"].add<JsonObject>()["name"] = true;
-  common["locL"].add<JsonObject>()["extId"] = true;
-  JsonObject j = res["jnyL"].add<JsonObject>();
+// The tables that HAFAS departures point into, boiled down: 100 departures come with about 140 products and 100 places.
+struct Common {
+  struct Product {
+    char line[LINE_LEN];
+    Kind kind;
+    int16_t op;
+  };
+  std::vector<Product> products;
+  std::vector<uint8_t> operators;
+  std::vector<uint32_t> places;
+
+  bool read(JsonIn& in) {
+    return in.members([&](const char* key) {
+      JsonDocument filter;
+      if (!strcmp(key, "prodL")) {
+        filter["name"] = true;
+        filter["oprX"] = true;
+        filter["prodCtx"]["catOutL"] = true;
+        return in.each(filter, [&](JsonObject o) {
+          const char* name = o["name"] | "?";
+          if (!strncmp(name, "Bus", 3)) {
+            name += 3;
+            while (*name == ' ') name++;
+          }
+          Product p;
+          copyStr(p.line, name, sizeof p.line);
+          p.kind = kindOf(o["prodCtx"]["catOutL"] | "");
+          p.op = o["oprX"] | -1;
+          products.push_back(p);
+        });
+      }
+      if (!strcmp(key, "opL")) {
+        filter["name"] = true;
+        return in.each(filter, [&](JsonObject o) { operators.push_back(operatorOf("", o["name"] | "")); });
+      }
+      if (!strcmp(key, "locL")) {
+        filter["extId"] = true;
+        return in.each(filter, [&](JsonObject o) { places.push_back(hashText(o["extId"] | "")); });
+      }
+      return false;
+    });
+  }
+};
+template <class T>
+static T at(const std::vector<T>& list, int i, T other) { return i >= 0 && size_t(i) < list.size() ? list[i] : other; }
+
+static void journeyFilter(JsonDocument& j) {
   j["prodX"] = true;
   j["dirTxt"] = true;
   j["dirFlg"] = true;
@@ -114,43 +151,40 @@ bool makeRoom(Departure* out, int& n, int max, Secs from) {
   return false;
 }
 
-int parseStationBoard(JsonDocument& doc, const Wanted& want, Departure* out, int max, Secs from) {
-  JsonObject r = doc["svcResL"][0];
-  const char* err = r["err"] | "";
-  if (strcmp(err, "OK")) return -1;
-  JsonObject common = r["res"]["common"];
-  JsonArray prods = common["prodL"];
+int readStationBoard(JsonIn& in, const Wanted& want, int& seen, Departure* out, int max, Secs from) {
+  Common common;
+  seen = 0;
+  if (!in.find("common") || !common.read(in)) return -1;  // an error comes without it
   int n = 0;
-  for (JsonObject j : r["res"]["jnyL"].as<JsonArray>()) {
-    if (!makeRoom(out, n, max, from)) break;
+  if (!in.find("jnyL")) return in.broken() ? -1 : 0;
+  JsonDocument filter;
+  journeyFilter(filter);
+  const bool ok = in.each(filter, [&](JsonObject j) {
+    seen++;
+    if (!makeRoom(out, n, max, from)) return;
     const char* date = j["date"] | "";
     const char* ts = j["stbStop"]["dTimeS"] | "";
-    if (strlen(date) != 8 || (strlen(ts) != 6 && strlen(ts) != 8)) continue;
-    JsonObject prod = prods[j["prodX"] | -1];
-    const char* name = prod["name"] | "?";
-    if (!strncmp(name, "Bus", 3)) {
-      name += 3;
-      while (*name == ' ') name++;
-    }
+    if (strlen(date) != 8 || (strlen(ts) != 6 && strlen(ts) != 8)) return;
+    const Common::Product prod = at(common.products, j["prodX"] | -1, Common::Product{"?", Kind::OTHER, -1});
     Departure& d = out[n];
-    copyStr(d.line, name, sizeof d.line);
+    copyStr(d.line, prod.line, sizeof d.line);
     const char* flag = j["dirFlg"] | "";
     d.dir = *flag == '1' ? 'H' : *flag == '2' ? 'R' : 0;
     const char* platform = j["stbStop"]["dPlatfS"] | (j["stbStop"]["dPltfS"]["txt"] | "");
     copyStr(d.platform, platform, sizeof d.platform);
-    d.track = trackId(common["locL"][j["stbStop"]["locX"] | -1]["extId"] | "", platform);
-    if (!isWanted(d, want)) continue;  // compare the stored value so web chips and filter agree
+    d.track = trackAt(at(common.places, j["stbStop"]["locX"] | -1, NOWHERE), platform);
+    if (!isWanted(d, want)) return;  // compare the stored value so web chips and filter agree
     n++;
-    d.kind = kindOf(prod["prodCtx"]["catOutL"] | "");
-    d.op = operatorOf("", common["opL"][prod["oprX"] | -1]["name"] | "");
+    d.kind = prod.kind;
+    d.op = at<uint8_t>(common.operators, prod.op, 0);
     d.stop = 0;
     copyStr(d.dest, j["dirTxt"] | "", sizeof d.dest);
     d.plan = hafasSecs(date, ts);
     const char* tr = j["stbStop"]["dTimeR"] | "";
     d.real = (strlen(tr) == 6 || strlen(tr) == 8) ? hafasSecs(date, tr) : -1;
     d.cancelled = (j["isCncl"] | false) || (j["stbStop"]["dCncl"] | false);
-  }
-  return n;
+  });
+  return ok ? n : -1;
 }
 
 Secs effective(const Departure& d) { return d.real >= 0 ? d.real : d.plan; }

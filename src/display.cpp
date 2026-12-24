@@ -338,18 +338,18 @@ static void paintMoving(const Board& b, const Settings& s, const Theme& t, const
   const Board& a = mo.from;
   auto rowY = [&](int i) { return m.rowY + i * m.rowH; };
   auto colorAt = [&](int y) { return stripeColor(p, max((y + m.rowH / 2 - m.rowY) / m.rowH, 0)); };
-  const int skip = mo.taken ? 1 : 0;
   auto before = [&](const BoardRow& r) {
     const int k = rowOf(a, r.key);
-    return k < skip ? -1 : k;
+    return k == mo.taken ? -1 : k;
   };
   int gone = 0, come = 0, last = -1;  // rows that left at the top, that come in there; the last one that stays
-  while (gone < a.n && (gone < skip || rowOf(b, a.rows[gone].key) < 0)) gone++;
+  while (gone < a.n && (gone == mo.taken || rowOf(b, a.rows[gone].key) < 0)) gone++;
+  const int rise = gone + (mo.taken >= gone);  // new rows follow from below
   while (come < b.n && before(b.rows[come]) < 0) come++;
   for (int i = 0; i < b.n; i++)
     if (before(b.rows[i]) >= 0) last = i;
-  for (int k = skip; k < a.n; k++) {
-    if (rowOf(b, a.rows[k].key) >= 0) continue;
+  for (int k = 0; k < a.n; k++) {
+    if (k == mo.taken || rowOf(b, a.rows[k].key) >= 0) continue;
     int y = rowY(k);
     if (mo.back) y += int(come * m.rowH * mo.t);
     else if (k < gone) y -= int(gone * m.rowH * mo.t);
@@ -364,7 +364,7 @@ static void paintMoving(const Board& b, const Settings& s, const Theme& t, const
       y += int((k - i) * m.rowH * (1 - mo.t));
     } else {
       if (mo.back) y -= int(come * m.rowH * (1 - mo.t));
-      else if (i > last && gone) y += int(gone * m.rowH * (1 - mo.t));
+      else if (i > last) y += int(rise * m.rowH * (1 - mo.t));
       fade = int(256 * mo.t), fadeTo = colorAt(y);
     }
     if (fade) paintRow(b, b.rows[i], s, t, p, m, y, k >= 0 ? &a.rows[k] : nullptr, mo.t);
@@ -402,12 +402,12 @@ void paintBoard(const Board& b, const Settings& s, BandSink sink) { live = false
 static void repaint(const Board& b, const Settings& s, const Motion* mo, int from, int to) { live = true, paint(b, s, toScreen, mo, from, to); }
 void drawBoard(const Board& b, const Settings& s) { repaint(b, s, nullptr, 0, H); }
 
-Region boardChanges(const Board& a, const Board& b, const Settings& s, bool taken) {
+Region boardChanges(const Board& a, const Board& b, const Settings& s, int taken) {
   Region r = {strcmp(a.title, b.title) || strcmp(a.clock, b.clock) || a.status != b.status, MAX_ROWS, -1};
   const Metrics ma = measure(a, s.look), mb = measure(b, s.look);
   if (ma.xDest != mb.xDest || a.status != b.status || !a.n != !b.n) r.first = 0, r.last = s.look.rows - 1;
   for (int i = 0; i < s.look.rows; i++)
-    if ((!i && taken) || (i < a.n) != (i < b.n) || (i < a.n && memcmp(&a.rows[i], &b.rows[i], sizeof a.rows[i]))) r.first = min(r.first, i), r.last = max(r.last, i);
+    if (i == taken || (i < a.n) != (i < b.n) || (i < a.n && memcmp(&a.rows[i], &b.rows[i], sizeof a.rows[i]))) r.first = min(r.first, i), r.last = max(r.last, i);
   return r;
 }
 
@@ -455,13 +455,14 @@ void drawScroll(const Board& b, const Settings& s, const Region* painted) {
   u8f.begin(tft);
 }
 
-void drawCarScene(const Board& b, const Settings& s, uint32_t ms) {
+void drawCarScene(const Board& b, const Settings& s, int at, uint32_t ms) {
   const Theme& t = themeFor(s);
   const Palette& p = b.dark ? t.dark : t.light;
   const Metrics m = measure(b, s.look);
-  const BoardRow& r = b.rows[0];
+  const BoardRow& r = b.rows[at];
+  const uint32_t bg = stripeColor(p, at);
   const Car& car = carAt(r.car);
-  const bool mono = !t.lines, dark = textOn(p.row1) != 0;
+  const bool mono = !t.lines, dark = textOn(bg) != 0;
   drawCar(car, r.line, 0, false, r.key, carImage);
   const CarLayout l = carLayout(m.rowH, carImage.w, m.xDest - 4, X_MIN_R - widthOf(BOLD[m.minSize], r.mins));
   const Scene sc = sceneAt(ms, l, carImage);
@@ -470,17 +471,17 @@ void drawCarScene(const Board& b, const Settings& s, uint32_t ms) {
   for (int i = 0; i < INKS; i++) colors[i] = inkColor(car, i, r.key, dark, mono);
   uint8_t track[CAR_H][TILE_W];
   drawTrack(car, track);
-  const int y0 = m.rowY;
+  const int y0 = m.rowY + at * m.rowH;
   live = true;
   // behind the vehicle the row is empty: the destination goes when it arrives, badge and minutes when it leaves
   const int nose = sc.x + (carImage.w - 3) * l.scale, tail = sc.leaving ? 0 : min(sc.x + 2 * l.scale, m.xDest - 4);
   auto rowY = [&](int row) { return y0 + l.top + (row - l.first) * l.scale; };
   const int rails = ms < 256 ? ms : sc.over ? 0 : ms > SCENE_MS - 256 ? SCENE_MS - ms : 256;
   for (bandY = y0; bandY < y0 + m.rowH; bandY += BAND_H) {
-    box(0, y0, W, m.rowH, p.row1);
+    box(0, y0, W, m.rowH, bg);
     if (!sc.over) paintRow(b, r, s, t, p, m, y0);
-    if (!sc.over && nose > max(tail, 0)) box(max(tail, 0), y0, nose - max(tail, 0), m.rowH, p.row1);
-    fade = rails, fadeTo = p.row1;
+    if (!sc.over && nose > max(tail, 0)) box(max(tail, 0), y0, nose - max(tail, 0), m.rowH, bg);
+    fade = rails, fadeTo = bg;
     for (int row = l.first; fade && row < CAR_H; row++)
       for (int c = 0; c < TILE_W; c++)
         if (track[row][c])

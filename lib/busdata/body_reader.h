@@ -70,6 +70,7 @@ class BodyReader {
     }
     return got;
   }
+  bool failed() const { return broken; }
   bool finish() {  // skips the rest; true = the next response starts right after it
     while (fill()) at = have;
     return done && !broken;

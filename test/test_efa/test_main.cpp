@@ -2,16 +2,21 @@
 #include <ArduinoJson.h>
 #include <cstdio>
 #include <cstring>
+#include "../text_in.h"
 #include "efa.h"
 #include "vehicles.h"
 
-static JsonDocument doc;
+static std::string doc;
+static int seen;
 
-static void loadDeps(const char* json) {
-  JsonDocument f;
-  efaDepartureFilter(f);
-  doc.clear();
-  TEST_ASSERT_FALSE(deserializeJson(doc, json, DeserializationOption::Filter(f)));
+static void loadDeps(const char* json) { doc = json; }
+static int parseEfaDepartures(const std::string& json, const Wanted& want, Departure* out, int max, Secs from = 0) {
+  TextIn in(json);
+  return readEfaDepartures(in, want, seen, out, max, from);
+}
+static int parseEfaLines(const std::string& json, LineInfo* out, int n, int max) {
+  TextIn in(json);
+  return readEfaLines(in, out, n, max);
 }
 static const char* readFile(const char* path) {
   static char buf[16384];
@@ -104,20 +109,16 @@ void test_empty() {
   TEST_ASSERT_EQUAL(-1, parseEfaDepartures(doc, "", out, 2));
 }
 void test_direction() {
-  JsonDocument f, d;
-  efaDepartureFilter(f);
-  deserializeJson(d, R"({"stopEvents":[
+  const char* d = R"({"stopEvents":[
     {"departureTimePlanned":"2026-12-17T11:00:00Z","transportation":{"id":"vrs:1: :H:696","number":"SB54","destination":{"name":"Overath"}}},
-    {"departureTimePlanned":"2026-12-17T11:05:00Z","transportation":{"id":"vrs:1: :R:696","number":"SB54","destination":{"name":"Eitorf"}}}]})",
-                  DeserializationOption::Filter(f));
+    {"departureTimePlanned":"2026-12-17T11:05:00Z","transportation":{"id":"vrs:1: :R:696","number":"SB54","destination":{"name":"Eitorf"}}}]})";
   Departure out[2];
   TEST_ASSERT_EQUAL(2, parseEfaDepartures(d, "SB54", out, 2));
   TEST_ASSERT_EQUAL(1, parseEfaDepartures(d, "SB54>R", out, 2));
   TEST_ASSERT_EQUAL_STRING("Eitorf", out[0].dest);
 }
 void test_lines() {  // adds to the departures' lines; "S1" is the "S 1" already there
-  JsonDocument d;
-  deserializeJson(d, R"({"lines":[{"number":"N11"},{"number":"S1","id":"ddb:920S1:C:R:j26","destination":{"name":"Dortmund"}},{"number":"S1","id":"ddb:920S1: :H:j26","destination":{"name":"Solingen"}},{"number":"2"},{"number":"2"},{"number":""},{}]})");
+  const char* d = R"({"lines":[{"number":"N11"},{"number":"S1","id":"ddb:920S1:C:R:j26","destination":{"name":"Dortmund"}},{"number":"S1","id":"ddb:920S1: :H:j26","destination":{"name":"Solingen"}},{"number":"2"},{"number":"2"},{"number":""},{}]})";
   LineInfo out[4] = {{"C11", {}}, {"S 1", {"", "Essen"}}};
   TEST_ASSERT_EQUAL(4, parseEfaLines(d, out, 2, 4));
   TEST_ASSERT_EQUAL_STRING("2", out[3].name);
@@ -167,6 +168,35 @@ void test_platform_and_vehicle() {
   TEST_ASSERT_EQUAL(1, parseEfaDepartures(doc, Wanted("60", &one, 1), out, 4));
 }
 
+void test_long_answer() {
+  std::string json = R"({"note":"\"stopEvents\":[ in a text, and stopEvents", "stop" : 1, "stopEvents" : [ )";
+  for (int i = 0; i < 100; i++) {
+    char e[160];
+    snprintf(e, sizeof e, "%s{\"departureTimePlanned\":\"2026-12-24T%02d:%02d:00Z\",\n \"transportation\":{\"number\":\"%d\"}}", i ? " , " : "", i / 60, i % 60, i % 9);
+    json += e;
+  }
+  const size_t end = json.size();
+  json += " ] , \"more\":[1]}";
+  Departure out[100];
+  TEST_ASSERT_EQUAL(100, parseEfaDepartures(json, "", out, 100));
+  TEST_ASSERT_EQUAL(100, seen);
+  TEST_ASSERT_EQUAL_STRING("0", out[99].line);
+  TEST_ASSERT_EQUAL(11, parseEfaDepartures(json, "8", out, 100));
+  TEST_ASSERT_EQUAL(100, seen);
+  TEST_ASSERT_EQUAL(20, parseEfaDepartures(json, "", out, 20));  // full: the rest is only counted
+  TEST_ASSERT_EQUAL(100, seen);
+  for (size_t cut : {size_t(0), size_t(30), size_t(90), end / 2, end}) {
+    TextIn in(json, cut);
+    TEST_ASSERT_EQUAL(-1, readEfaDepartures(in, "", seen, out, 100));
+  }
+  TEST_ASSERT_EQUAL(-1, parseEfaDepartures(R"({"stopEvents":null})", "", out, 2));
+}
+void test_lines_cut_off() {  // keeps what came
+  LineInfo out[4] = {{"C11", {}}};
+  TextIn in(R"({"lines":[{"number":"2"},{"number":"3"},{"num)");
+  TEST_ASSERT_EQUAL(3, readEfaLines(in, out, 1, 4));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_iso);
@@ -183,5 +213,7 @@ int main() {
   RUN_TEST(test_stops);
   RUN_TEST(test_stops_best_first);
   RUN_TEST(test_platform_and_vehicle);
+  RUN_TEST(test_long_answer);
+  RUN_TEST(test_lines_cut_off);
   return UNITY_END();
 }

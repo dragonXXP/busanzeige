@@ -33,8 +33,15 @@ int goneAfter(const Settings& s);
 // deps must be sorted. Fills rows of the given page; returns how many departures could be shown in total.
 int fillRows(Board& b, const Departure* deps, int n, const Settings& s, Secs now, int page);
 int rowOf(const Board& b, uint32_t key);  // -1 = not on it
-bool takenAway(const Board& shown, const Board& next);  // the top departure has just left: time for its vehicle
-void dropFirst(Board& b);
+struct Upcoming {  // what the next board was made of
+  const Departure* deps;
+  int n;
+  Secs now;
+};
+// The first row from `start` on whose departure is over, or out of reach on foot: time for its vehicle. -1 = none.
+// Not the ones that were only pushed off the screen, renamed or cancelled.
+int leavingRow(const Board& shown, const Board& next, const Upcoming& up, const Settings& s, int start = 0);
+void dropRow(Board& b, int row);
 void shortenDest(char* dest, const char* stopName, const Settings& s);  // leaves out the own city and the chosen words
 void fillTitle(Board& b, const Settings& s, const LocalTime& now);  // own title, or the stop's name if there is only one
 

@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstring>
 #include <mutex>
+#include "net.h"
 #include "provider.h"
 
 constexpr int PER_STOP = 20;
@@ -119,7 +120,7 @@ static void run(void*) {
       }
     }
     wait = pollSeconds(next, stops, failures, screenOff);
-    Serial.printf("next in %d s, failures=%d heap=%u stack=%u\n", wait, failures, unsigned(ESP.getFreeHeap()),
+    Serial.printf("next in %d s, failures=%d heap=%u stack=%u\n", wait, failures, freeHeap(),
                   unsigned(uxTaskGetStackHighWaterMark(nullptr)));
   }
 }

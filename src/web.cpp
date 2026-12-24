@@ -7,6 +7,7 @@
 #include "board.h"
 #include "display.h"
 #include "fetcher.h"
+#include "net.h"
 #include "ota.h"
 #include "provider.h"
 #include "session.h"
@@ -23,11 +24,33 @@ static void (*onSaved)();
 static LoginGuard guard;
 static Settings draft;  // work space of the handlers below; static: keep off the 8 KB loop stack
 
+// Sends in small pieces: a second copy of a long answer would not fit into the memory.
+struct Pieces {
+  char buf[512];
+  size_t n = 0;
+  bool gone = false;  // a phone that left the WLAN blocks every write for 10 s: skip the rest
+  size_t write(uint8_t c) { return write(&c, 1); }
+  size_t write(const uint8_t* p, size_t len) {
+    for (size_t i = 0; i < len; i++) {
+      if (n == sizeof buf) flush();
+      buf[n++] = p[i];
+    }
+    return len;
+  }
+  void flush() {
+    const uint32_t t = millis();
+    if (n && !gone) server.sendContent(buf, n), gone = millis() - t > 2000;
+    n = 0;
+  }
+};
 static void sendJson(int code, JsonDocument& doc) {
-  String out;
-  serializeJson(doc, out);
+  if (doc.overflowed()) return server.send(503, "application/json", "{\"ok\":false,\"error\":\"Zu wenig Speicher\"}");
   server.sendHeader("Cache-Control", "no-store");
-  server.send(code, "application/json", out);
+  server.setContentLength(measureJson(doc));
+  server.send(code, "application/json", "");
+  Pieces out;
+  serializeJson(doc, out);
+  out.flush();
 }
 static void sendResult(int code, const char* error = nullptr) {
   JsonDocument out;
@@ -167,8 +190,7 @@ static void handleState() {
     o["name"] = carAt(i).name;
   }
   out["frameMs"] = stageFrameMs();  // to check from afar how smoothly it runs
-  out["heap"] = ESP.getFreeHeap();
-  out["heapMin"] = ESP.getMinFreeHeap();
+  out["heap"] = freeHeap(), out["heapMin"] = leastHeap(), out["heapBlock"] = largestBlock();
   sendJson(200, out);
 }
 
@@ -208,6 +230,7 @@ static void handleLines() {
   int found;
   const int n = providerLines(p, lid.c_str(), scratch, SCRATCH, found, lines, MAX);
   if (n < 0) return server.send(502, "application/json", "{}");
+  auto quiet = netPause();  // a long list needs the memory of the connection
   Settings& s = draft;  // only network and vehicles matter here
   s = Settings{};
   copyStr(s.provider, p.id, sizeof s.provider);

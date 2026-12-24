@@ -166,7 +166,7 @@ dialog::backdrop{background:#0005}
 <section class="card"><h2>Animationen</h2>
   <label class="row"><span>Weiche Übergänge<br><span class="note">Zeilen, Seiten und Minuten gleiten, statt zu springen.</span></span><input type="checkbox" class="sw" id="smooth"></label>
   <label class="row"><span>Lange Ziele gleiten hin und her<br><span class="note">Auf der Anzeige behalten sie ihre volle Größe, statt kleiner zu werden.</span></span><input type="checkbox" class="sw" id="scroll"></label>
-  <label class="row"><span>Fahrzeug holt die oberste Abfahrt ab<br><span class="note">Es fährt ein, öffnet die Türen und nimmt die Zeile mit.</span></span><input type="checkbox" class="sw" id="train"></label>
+  <label class="row"><span>Fahrzeug holt jede Abfahrt ab<br><span class="note">Es fährt ein, öffnet die Türen und nimmt die Zeile mit. Auch, wenn du es zu Fuß nicht mehr schaffst.</span></span><input type="checkbox" class="sw" id="train"></label>
   <div class="row"><span class="note" id="playNote" role="status">Läuft hier in der Vorschau und auf der Anzeige.</span><button class="btn" id="play">Ausprobieren</button></div>
   <p class="note">Welches Fahrzeug kommt, richtet sich nach der Linie. Zum Ändern eine Zeile in der Vorschau antippen.</p>
 </section>

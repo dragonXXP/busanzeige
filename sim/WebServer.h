@@ -21,6 +21,7 @@ class WebServer {
   SimRequest req;
   std::string extra, body, type;
   bool streaming = false;
+  size_t expected = 0;
   int code = 200;
 
  public:
@@ -35,7 +36,7 @@ class WebServer {
   String arg(const char* k) { return hasArg(k) ? req.args[k] : std::string(); }
   String header(const char* k);
   void sendHeader(const char* k, const char* v) { extra += std::string(k) + ": " + v + "\r\n"; }
-  void setContentLength(size_t n) { streaming = n == CONTENT_LENGTH_UNKNOWN; }
+  void setContentLength(size_t n) { streaming = true, expected = n; }
   void send(int code, const char* type, const String& body);
   void send_P(int code, const char* type, const char* body) { send(code, type, body); }
   void sendContent(const char* b, size_t n);  // an empty piece ends the answer
