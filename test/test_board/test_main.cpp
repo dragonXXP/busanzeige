@@ -3,6 +3,7 @@
 #include "board.h"
 #include "providers.h"
 #include "themes.h"
+#include "vehicles.h"
 
 void setUp() {}
 void tearDown() {}
@@ -29,6 +30,8 @@ void test_minutes() {
   reset();
   Departure d[] = {dep(-30), dep(-20), dep(59), dep(60), dep(119), dep(120, 0, false), dep(3599), dep(3600)};
   s.look.rows = 8;
+  TEST_ASSERT_EQUAL(6, fillRows(b, d, 8, s, NOW, 0));  // -20 s is already leaving with its vehicle
+  s.look.train = false;
   TEST_ASSERT_EQUAL(7, fillRows(b, d, 8, s, NOW, 0));  // the first one is gone
   TEST_ASSERT_EQUAL_STRING("jetzt", b.rows[0].mins);
   TEST_ASSERT_EQUAL_STRING("jetzt", b.rows[1].mins);
@@ -167,6 +170,66 @@ void test_themes() {
   TEST_ASSERT_EQUAL_HEX32(0x000000, textOn(0xffcb04));
   TEST_ASSERT_EQUAL_HEX32(0xFFFFFF, textOn(0xC30A37));
 }
+static void board(Board& out, const Departure* d, int n, Secs now, int page = 0) {
+  memset(&out, 0, sizeof out);
+  out.page = page;
+  fillRows(out, d, n, s, now, page);
+}
+void test_leaving() {  // which vehicle comes, and when
+  reset();
+  Board a, z;
+  Departure d[] = {dep(-5), dep(300), dep(600), dep(900)};
+  board(a, d, 4, NOW);
+  board(z, d, 4, NOW + 6);
+  TEST_ASSERT_EQUAL(4, z.n);
+  TEST_ASSERT_FALSE(takenAway(a, z));  // still there
+  board(z, d, 4, NOW + 8);             // 13 s after its time: it gets 8 s to come and go, so it is over at 20 s as ever
+  TEST_ASSERT_EQUAL(3, z.n);
+  TEST_ASSERT_TRUE(takenAway(a, z));
+  TEST_ASSERT_EQUAL(a.rows[1].key, z.rows[0].key);
+  dropFirst(a);
+  TEST_ASSERT_EQUAL(0, rowOf(a, z.rows[0].key));
+  TEST_ASSERT_EQUAL(3, a.n);
+  board(a, d, 4, NOW);
+  board(z, d, 4, NOW + 8, 1);
+  TEST_ASSERT_FALSE(takenAway(a, z));  // somebody turned the page
+  d[0].cancelled = true;
+  board(a, d, 4, NOW);
+  board(z, d, 4, NOW + 8);
+  TEST_ASSERT_FALSE(takenAway(a, z));  // nothing comes
+  d[0].cancelled = false;
+  board(a, d, 4, NOW);
+  Departure other[] = {dep(1300), dep(1400), dep(1500), dep(1600)};
+  board(z, other, 4, NOW);
+  TEST_ASSERT_FALSE(takenAway(a, z));  // a new timetable, nobody left
+  board(a, d + 1, 3, NOW);
+  board(z, d + 2, 2, NOW);
+  TEST_ASSERT_FALSE(takenAway(a, z));  // vanished long before its time
+  memset(&a, 0, sizeof a);
+  dropFirst(a);
+  TEST_ASSERT_EQUAL(0, a.n);
+}
+void test_leaving_on_foot() {  // out of reach = gone as well
+  reset();
+  s.stops[0].walk = 5;
+  Board a, z;
+  Departure d[] = {dep(301), dep(900)};
+  board(a, d, 2, NOW);
+  board(z, d, 2, NOW + 5);
+  TEST_ASSERT_TRUE(takenAway(a, z));
+}
+void test_keys() {  // a delay changes the time, not the trip
+  reset();
+  Board a, z;
+  Departure d[] = {dep(100), dep(200), dep(200)};
+  board(a, d, 3, NOW);
+  TEST_ASSERT_TRUE(a.rows[1].key != a.rows[2].key);
+  d[0].real += 240;
+  sortDepartures(d, 3);
+  board(z, d, 3, NOW);
+  TEST_ASSERT_EQUAL(2, rowOf(z, a.rows[0].key));
+  TEST_ASSERT_EQUAL(-1, rowOf(z, 1));
+}
 
 int main() {
   UNITY_BEGIN();
@@ -180,5 +243,8 @@ int main() {
   RUN_TEST(test_poll);
   RUN_TEST(test_limit);
   RUN_TEST(test_themes);
+  RUN_TEST(test_leaving);
+  RUN_TEST(test_leaving_on_foot);
+  RUN_TEST(test_keys);
   return UNITY_END();
 }

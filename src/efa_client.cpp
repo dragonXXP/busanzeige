@@ -2,7 +2,7 @@
 #include "efa.h"
 #include "net.h"
 
-int efaBoard(const char* base, const char* stopId, const char* csv, int limit, int& seen, Departure* out, int max, Secs from) {
+int efaBoard(const char* base, const char* stopId, const Wanted& want, int limit, int& seen, Departure* out, int max, Secs from) {
   String url = String(base) +
                "XML_DM_REQUEST?outputFormat=rapidJSON&type_dm=stop&mode=direct&useRealtime=1&limit=" + String(limit) +
                "&name_dm=" + urlEncode(stopId);
@@ -10,7 +10,7 @@ int efaBoard(const char* base, const char* stopId, const char* csv, int limit, i
   efaDepartureFilter(filter);
   if (!httpJson(url.c_str(), nullptr, filter, doc)) return -1;
   seen = doc["stopEvents"].size();
-  return parseEfaDepartures(doc, csv, out, max, from);
+  return parseEfaDepartures(doc, want, out, max, from);
 }
 
 int efaLines(const char* base, const char* stopId, LineInfo* out, int n, int max) {

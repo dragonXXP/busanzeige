@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include "efa.h"
+#include "vehicles.h"
 
 static JsonDocument doc;
 
@@ -148,6 +149,23 @@ void test_stops_best_first() {
   TEST_ASSERT_EQUAL_STRING("b", res[0]["lid"]);
   TEST_ASSERT_EQUAL_STRING("a", res[1]["lid"]);
 }
+void test_platform_and_vehicle() {
+  loadDeps(R"({"stopEvents":[
+    {"departureTimePlanned":"2026-12-24T14:00:00Z","location":{"id":"de:05124:11","properties":{"platform":"S1"}},"transportation":{"disassembledName":"60","destination":{"name":"W-Oberbarmen Bf"},"operator":{"code":"WSW"},"product":{"class":11,"name":"Schwebebahn"}}},
+    {"departureTimePlanned":"2026-12-24T14:01:00Z","location":{"id":"de:05124:12","properties":{"platform":"S2"}},"transportation":{"disassembledName":"60","destination":{"name":"W-Vohwinkel Schwebebahn"},"operator":{"code":"WSW"},"product":{"class":11,"name":"Schwebebahn"}}},
+    {"departureTimePlanned":"2026-12-24T14:02:00Z","location":{"id":"de:05124:11","properties":{"platform":"S1"}},"transportation":{"number":"NE9","destination":{"name":"Ronsdorf"},"operator":{"code":"WSW"},"product":{"class":5,"name":"Bus"}}}]})");
+  Departure out[4];
+  TEST_ASSERT_EQUAL(3, parseEfaDepartures(doc, "", out, 4));
+  TEST_ASSERT_EQUAL_STRING("60", out[0].line);  // comes without a "number"
+  TEST_ASSERT_TRUE(Kind::HANGING == out[0].kind);
+  TEST_ASSERT_EQUAL(operatorOf("WSW", ""), out[0].op);
+  TEST_ASSERT_EQUAL_STRING("S2", out[1].platform);
+  TEST_ASSERT_EQUAL(out[0].track, out[2].track);
+  const uint32_t one = trackId("de:05124:11", "S1");
+  TEST_ASSERT_EQUAL(2, parseEfaDepartures(doc, Wanted("", &one, 1), out, 4));  // everything in one direction
+  TEST_ASSERT_EQUAL_STRING("NE9", out[1].line);
+  TEST_ASSERT_EQUAL(1, parseEfaDepartures(doc, Wanted("60", &one, 1), out, 4));
+}
 
 int main() {
   UNITY_BEGIN();
@@ -164,5 +182,6 @@ int main() {
   RUN_TEST(test_lines);
   RUN_TEST(test_stops);
   RUN_TEST(test_stops_best_first);
+  RUN_TEST(test_platform_and_vehicle);
   return UNITY_END();
 }

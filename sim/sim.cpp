@@ -87,7 +87,9 @@ bool touchGet(int& x, int& y) {
 }
 
 // --- NVS ---
-static const char* NVS_FILE = ".pio/sim-nvs.json";
+// SIM_PORT=8033 starts another one next to it, with settings of its own
+static const std::string PORT = getenv("SIM_PORT") ? getenv("SIM_PORT") : "8032";
+static const std::string NVS_FILE = PORT == "8032" ? ".pio/sim-nvs.json" : ".pio/sim-nvs-" + PORT + ".json";
 static JsonDocument& nvs() {
   static JsonDocument d;
   static bool loaded = false;
@@ -305,16 +307,16 @@ int main(int, char** argv) {
 #endif
   sockaddr_in a{};
   a.sin_family = AF_INET;
-  a.sin_port = htons(8032);
+  a.sin_port = htons(atoi(PORT.c_str()));
   a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);  // only this computer
-  if (bind(s, reinterpret_cast<sockaddr*>(&a), sizeof a) || listen(s, 16)) return perror("Port 8032"), 1;
+  if (bind(s, reinterpret_cast<sockaddr*>(&a), sizeof a) || listen(s, 16)) return perror(("Port " + PORT).c_str()), 1;
   std::thread([s] {
     for (;;) {
       int fd = int(accept(s, nullptr, nullptr));
       if (fd >= 0) std::thread(handleConnection, fd).detach();
     }
   }).detach();
-  Serial.println("Simulator: http://localhost:8032/sim  (beenden: Strg+C)");
+  Serial.printf("Simulator: http://localhost:%s/sim  (beenden: Strg+C)\n", PORT.c_str());
   setup();
   for (;;) loop(), delay(5);
 }

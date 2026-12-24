@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstring>
 #include <strings.h>
+#include "vehicles.h"
 
 void copyStr(char* dst, const char* src, size_t size) {
   if (!size) return;
@@ -57,12 +58,37 @@ bool lineAllowed(const char* line, char dir, const char* csv) {
   return false;
 }
 
+bool isWanted(const Departure& d, const Wanted& w) {
+  if (!lineAllowed(d.line, d.dir, w.lines)) return false;
+  if (!w.trackCount) return true;
+  for (int i = 0; i < w.trackCount; i++)
+    if (w.tracks[i] == d.track) return true;
+  return false;
+}
+
+uint32_t hashText(const char* s, uint32_t h) {
+  for (; s && *s; s++) h = (h ^ static_cast<unsigned char>(*s)) * 16777619u;
+  return h;
+}
+
+uint32_t trackId(const char* place, const char* platform) {
+  if (!*place && !*platform) return 0;
+  const uint32_t h = hashText(platform, hashText("|", hashText(place)));
+  return h ? h : 1;
+}
+
 void stationBoardFilter(JsonDocument& f) {
   f.clear();
   JsonObject r = f["svcResL"].add<JsonObject>();
   r["err"] = true;
   JsonObject res = r["res"].to<JsonObject>();
-  res["common"]["prodL"].add<JsonObject>()["name"] = true;
+  JsonObject common = res["common"].to<JsonObject>();
+  JsonObject p = common["prodL"].add<JsonObject>();
+  p["name"] = true;
+  p["oprX"] = true;
+  p["prodCtx"]["catOutL"] = true;
+  common["opL"].add<JsonObject>()["name"] = true;
+  common["locL"].add<JsonObject>()["extId"] = true;
   JsonObject j = res["jnyL"].add<JsonObject>();
   j["prodX"] = true;
   j["dirTxt"] = true;
@@ -72,6 +98,9 @@ void stationBoardFilter(JsonDocument& f) {
   j["stbStop"]["dTimeS"] = true;
   j["stbStop"]["dTimeR"] = true;
   j["stbStop"]["dCncl"] = true;
+  j["stbStop"]["locX"] = true;
+  j["stbStop"]["dPlatfS"] = true;  // Thuringia
+  j["stbStop"]["dPltfS"]["txt"] = true;
 }
 
 bool makeRoom(Departure* out, int& n, int max, Secs from) {
@@ -85,18 +114,20 @@ bool makeRoom(Departure* out, int& n, int max, Secs from) {
   return false;
 }
 
-int parseStationBoard(JsonDocument& doc, const char* csv, Departure* out, int max, Secs from) {
+int parseStationBoard(JsonDocument& doc, const Wanted& want, Departure* out, int max, Secs from) {
   JsonObject r = doc["svcResL"][0];
   const char* err = r["err"] | "";
   if (strcmp(err, "OK")) return -1;
-  JsonArray prods = r["res"]["common"]["prodL"];
+  JsonObject common = r["res"]["common"];
+  JsonArray prods = common["prodL"];
   int n = 0;
   for (JsonObject j : r["res"]["jnyL"].as<JsonArray>()) {
     if (!makeRoom(out, n, max, from)) break;
     const char* date = j["date"] | "";
     const char* ts = j["stbStop"]["dTimeS"] | "";
     if (strlen(date) != 8 || (strlen(ts) != 6 && strlen(ts) != 8)) continue;
-    const char* name = prods[j["prodX"] | -1]["name"] | "?";
+    JsonObject prod = prods[j["prodX"] | -1];
+    const char* name = prod["name"] | "?";
     if (!strncmp(name, "Bus", 3)) {
       name += 3;
       while (*name == ' ') name++;
@@ -105,8 +136,13 @@ int parseStationBoard(JsonDocument& doc, const char* csv, Departure* out, int ma
     copyStr(d.line, name, sizeof d.line);
     const char* flag = j["dirFlg"] | "";
     d.dir = *flag == '1' ? 'H' : *flag == '2' ? 'R' : 0;
-    if (!lineAllowed(d.line, d.dir, csv)) continue;  // compare the stored value so web chips and filter agree
+    const char* platform = j["stbStop"]["dPlatfS"] | (j["stbStop"]["dPltfS"]["txt"] | "");
+    copyStr(d.platform, platform, sizeof d.platform);
+    d.track = trackId(common["locL"][j["stbStop"]["locX"] | -1]["extId"] | "", platform);
+    if (!isWanted(d, want)) continue;  // compare the stored value so web chips and filter agree
     n++;
+    d.kind = kindOf(prod["prodCtx"]["catOutL"] | "");
+    d.op = operatorOf("", common["opL"][prod["oprX"] | -1]["name"] | "");
     d.stop = 0;
     copyStr(d.dest, j["dirTxt"] | "", sizeof d.dest);
     d.plan = hafasSecs(date, ts);
@@ -127,7 +163,7 @@ void sortDepartures(Departure* d, int n) {
   std::stable_sort(d, d + n, [](const Departure& a, const Departure& b) { return effective(a) < effective(b); });
 }
 
-int addLine(LineInfo* out, int n, int max, const char* line, char dir, const char* dest) {
+int addLine(LineInfo* out, int n, int max, const char* line, char dir, const char* dest, Kind kind, uint8_t op) {
   if (!*line) return n;
   int k = 0;
   while (k < n && !sameLine(out[k].name, line, strlen(line))) k++;
@@ -136,6 +172,8 @@ int addLine(LineInfo* out, int n, int max, const char* line, char dir, const cha
     out[n] = LineInfo{};
     copyStr(out[n++].name, line, LINE_LEN);
   }
+  if (out[k].kind == Kind::OTHER) out[k].kind = kind;
+  if (!out[k].op) out[k].op = op;
   if (!dir || !*dest) return n;
   char* to = out[k].to[dir == 'R'];
   size_t used = strlen(to);
@@ -153,12 +191,51 @@ void sortLines(LineInfo* out, int n) {
 
 int uniqueLines(const Departure* d, int n, LineInfo* out, int max) {
   int u = 0;
-  for (int i = 0; i < n; i++) u = addLine(out, u, max, d[i].line, d[i].dir, d[i].dest);
+  for (int i = 0; i < n; i++) u = addLine(out, u, max, d[i].line, d[i].dir, d[i].dest, d[i].kind, d[i].op);
   sortLines(out, u);
   return u;
 }
 
+int uniqueTracks(const Departure* d, int n, TrackInfo* out, int max) {
+  int count = 0;
+  for (int i = 0; i < n; i++) {
+    int k = 0;
+    while (k < count && out[k].id != d[i].track) k++;
+    if (k == count) {
+      if (count >= max) continue;
+      out[count++] = TrackInfo{d[i].track, 0, {}};
+    }
+    TrackInfo& t = out[k];
+    bool known = t.n >= sizeof t.trips;
+    for (int j = 0; j < t.n && !known; j++) known = !strcmp(d[t.trips[j]].line, d[i].line) && !strcmp(d[t.trips[j]].dest, d[i].dest);
+    if (!known) t.trips[t.n++] = i;
+  }
+  std::stable_sort(out, out + count, [d](const TrackInfo& a, const TrackInfo& b) {
+    const char *pa = d[a.trips[0]].platform, *pb = d[b.trips[0]].platform;
+    const long na = strtol(pa, nullptr, 10), nb = strtol(pb, nullptr, 10);
+    return na != nb ? na < nb : strcmp(pa, pb) < 0;
+  });
+  return count;
+}
+
 static bool wordByte(unsigned char c) { return isalnum(c) || c >= 0x80; }  // UTF-8 letters like ü count as word
+
+// "Söllingen (b. Karlsruhe)" without the city: what is left between the brackets means nothing. p = where the city was
+static char* dropBrackets(char* s, char* p) {
+  char *from = p, *to = p + strcspn(p, "()");
+  while (from > s && from[-1] != '(' && from[-1] != ')') from--;
+  if (from == s || from[-1] != '(' || *to != ')') return p;
+  char rest[4] = "";
+  size_t n = 0;
+  for (const char* q = from; q < to; q++) {
+    if (!wordByte(*q)) continue;
+    if (n + 1 >= sizeof rest) return p;
+    rest[n++] = *q;
+  }
+  if (n && strcmp(rest, "b") && strcmp(rest, "bei") && strcmp(rest, "in")) return p;
+  memmove(from - 1, to + 1, strlen(to + 1) + 1);
+  return from - 1;
+}
 
 void hideWords(char* s, const char* csv) {
   if (!s || !csv || !*csv) return;
@@ -172,7 +249,7 @@ void hideWords(char* s, const char* csv) {
     if (!n) continue;
     for (char* p = out; *p;) {
       bool hit = !strncasecmp(p, w, n) && (p == out || !wordByte(p[-1])) && !wordByte(p[n]);
-      if (hit) memmove(p, p + n, strlen(p + n) + 1);
+      if (hit) memmove(p, p + n, strlen(p + n) + 1), p = dropBrackets(out, p);
       else p++;
     }
   }

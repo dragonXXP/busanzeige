@@ -236,6 +236,54 @@ void test_hideWords() {
   checkHide("Bochum", "Bochum", "Bochum");                // never empty
   checkHide("Kiel Hbf", "", "Kiel Hbf");
   checkHide("Hbf Kiel", "Kiel", "Hbf");
+  checkHide("Söllingen (b. Karlsruhe)", "Karlsruhe", "Söllingen");
+  checkHide("Westerland(Sylt) ZOB", "Sylt", "Westerland ZOB");
+  checkHide("Rathaus (Karlsruhe Nord)", "Karlsruhe", "Rathaus ( Nord)");
+  checkHide("(Kiel)", "Kiel", "(Kiel)");
+}
+void test_tracks() {
+  TEST_ASSERT_EQUAL(0, trackId("", ""));
+  TEST_ASSERT_TRUE(trackId("a", "1") != trackId("b", "1"));  // two stations of a town, both have a platform 1
+  TEST_ASSERT_TRUE(trackId("a", "1") != trackId("a", "2"));
+  TEST_ASSERT_TRUE(trackId("a1", "") != trackId("a", "1"));
+  Departure d[24] = {};
+  auto set = [&](int i, const char* line, const char* dest, const char* platform) {
+    strcpy(d[i].line, line), strcpy(d[i].dest, dest), strcpy(d[i].platform, platform), d[i].track = trackId("x", platform);
+  };
+  set(0, "2", "Nord", "10"), set(1, "3", "Süd", "2"), set(2, "2", "Nord", "10"), set(3, "4", "Süd", "2"), set(4, "9", "West", "");
+  TrackInfo t[3];
+  TEST_ASSERT_EQUAL(3, uniqueTracks(d, 5, t, 3));
+  TEST_ASSERT_EQUAL_STRING("", d[t[0].trips[0]].platform);  // sorted by number, not by letter
+  TEST_ASSERT_EQUAL_STRING("2", d[t[1].trips[0]].platform);
+  TEST_ASSERT_EQUAL(2, t[1].n);
+  TEST_ASSERT_EQUAL(1, t[2].n);  // the same trip counts once
+  TEST_ASSERT_EQUAL(1, uniqueTracks(d, 5, t, 1));
+  for (int i = 0; i < 24; i++) {
+    char dest[8];
+    snprintf(dest, sizeof dest, "Ziel%d", i);
+    set(i, "1", dest, "1");
+  }
+  TEST_ASSERT_EQUAL(1, uniqueTracks(d, 24, t, 3));
+  TEST_ASSERT_EQUAL(10, t[0].n);  // enough to recognize the direction
+}
+void test_hafas_platform() {
+  JsonDocument f, d;
+  stationBoardFilter(f);
+  deserializeJson(d, R"({"svcResL":[{"err":"OK","res":{"common":{"locL":[{"extId":"900100003"},{"extId":"900100703"}],"opL":[{"name":"Berliner Verkehrsbetriebe"}],
+    "prodL":[{"name":"U2","oprX":0,"prodCtx":{"catOutL":"U       "}},{"name":"Bus 200","prodCtx":{"catOutL":"Bus"}}]},"jnyL":[
+    {"prodX":0,"dirTxt":"Pankow","dirFlg":"1","date":"20261224","stbStop":{"locX":1,"dTimeS":"190000","dPltfS":{"type":"PL","txt":"2"}}},
+    {"prodX":1,"dirTxt":"Zoo","dirFlg":"2","date":"20261224","stbStop":{"locX":0,"dTimeS":"190100","dPlatfS":"Pos. 1"}},
+    {"prodX":1,"dirTxt":"Nirgends","date":"20261224","stbStop":{"dTimeS":"190200"}}]}}]})", DeserializationOption::Filter(f));
+  Departure out[4];
+  TEST_ASSERT_EQUAL(3, parseStationBoard(d, "", out, 4));
+  TEST_ASSERT_TRUE(Kind::METRO == out[0].kind && out[0].op && Kind::BUS == out[1].kind && !out[1].op);
+  TEST_ASSERT_EQUAL_STRING("2", out[0].platform);
+  TEST_ASSERT_EQUAL_STRING("Pos. 1", out[1].platform);
+  TEST_ASSERT_EQUAL(trackId("900100703", "2"), out[0].track);
+  TEST_ASSERT_EQUAL(0, out[2].track);
+  const uint32_t tracks[] = {trackId("900100003", "Pos. 1"), 5};
+  TEST_ASSERT_EQUAL(1, parseStationBoard(d, Wanted("", tracks, 2), out, 4));
+  TEST_ASSERT_EQUAL_STRING("Zoo", out[0].dest);
 }
 int main() {
   UNITY_BEGIN();
@@ -262,5 +310,7 @@ int main() {
   RUN_TEST(test_uniqueLines);
   RUN_TEST(test_hideWords);
   RUN_TEST(test_parse_vbb);
+  RUN_TEST(test_tracks);
+  RUN_TEST(test_hafas_platform);
   return UNITY_END();
 }

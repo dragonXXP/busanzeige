@@ -2,9 +2,19 @@
 #include <ArduinoJson.h>
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include "providers.h"
 #include "themes.h"
+#include "vehicles.h"
+
+bool stopActive(const Stop& s) { return s.all || *s.lines; }
+Wanted wantedAt(const Stop& s) { return s.all ? Wanted("", s.tracks, s.trackCount) : Wanted(s.lines); }
+bool sameChoice(const Stop& a, const Stop& b) {
+  if (strcmp(a.lid, b.lid) || a.all != b.all) return false;
+  if (!a.all) return !strcmp(a.lines, b.lines);
+  return a.trackCount == b.trackCount && std::equal(a.tracks, a.tracks + a.trackCount, b.tracks);
+}
 
 uint32_t parseColor(const char* s) {
   if (!s || *s != '#' || strlen(s) != 7) return 0;
@@ -64,6 +74,12 @@ static void writeCore(const Settings& s, JsonDocument& doc) {
     o["lid"] = st.lid;
     o["name"] = st.name;
     addCsv(o["lines"].to<JsonArray>(), st.lines);
+    if (st.all && !st.trackCount) o["all"] = true;
+    for (int k = 0; st.all && k < st.trackCount; k++) {
+      char hex[9];
+      snprintf(hex, sizeof hex, "%08x", unsigned(st.tracks[k]));
+      o["all"].add(static_cast<char*>(hex));
+    }
     if (st.walk) o["walk"] = st.walk;
     if (st.color) setColor(o["color"].to<JsonVariant>(), st.color);
   }
@@ -91,9 +107,14 @@ static void writeLook(const Look& l, JsonObject o) {
   o["showMissed"] = l.showMissed;
   o["shortCity"] = l.shortCity;
   o["festive"] = l.festive;
+  o["smooth"] = l.smooth;
+  o["train"] = l.train;
+  o["scroll"] = l.scroll;
   o["title"] = l.title;
   JsonObject colors = o["colors"].to<JsonObject>();
   for (int i = 0; i < l.colorCount; i++) setColor(colors[l.colors[i].line].to<JsonVariant>(), l.colors[i].color);
+  JsonObject cars = o["cars"].to<JsonObject>();
+  for (int i = 0; i < l.carCount; i++) cars[l.cars[i].line] = carAt(l.cars[i].car).id;
 }
 
 static size_t finish(JsonDocument& doc, char* buf, size_t len) {
@@ -148,12 +169,21 @@ static void readLook(JsonObject o, Look& out) {
   l.showMissed = o["showMissed"] | l.showMissed;
   l.shortCity = o["shortCity"] | l.shortCity;
   l.festive = o["festive"] | l.festive;
+  l.smooth = o["smooth"] | l.smooth;
+  l.train = o["train"] | l.train;
+  l.scroll = o["scroll"] | l.scroll;
   copyStr(l.title, o["title"] | "", sizeof l.title);
   for (JsonPair p : o["colors"].as<JsonObject>()) {
     const uint32_t c = parseColor(p.value() | "");
     if (!c || !*p.key().c_str() || strlen(p.key().c_str()) >= size_t(LINE_LEN) || l.colorCount >= MAX_LINE_COLORS) continue;
     copyStr(l.colors[l.colorCount].line, p.key().c_str(), LINE_LEN);
     l.colors[l.colorCount++].color = c;
+  }
+  for (JsonPair p : o["cars"].as<JsonObject>()) {
+    const int car = carIndex(p.value() | "");
+    if (car < 0 || !*p.key().c_str() || strlen(p.key().c_str()) >= size_t(LINE_LEN) || l.carCount >= MAX_LINE_CARS) continue;
+    copyStr(l.cars[l.carCount].line, p.key().c_str(), LINE_LEN);
+    l.cars[l.carCount++].car = car;
   }
   out = l;
 }
@@ -178,6 +208,10 @@ bool settingsFromJson(const char* json, Settings& out) {
     copyStr(st.lid, lid, sizeof st.lid);
     copyStr(st.name, o["name"] | "", sizeof st.name);
     readCsv(o["lines"], st.lines, sizeof st.lines, LINE_LEN + 1);  // longer ones could never match a line
+    st.trackCount = 0;
+    st.all = o["all"] | false;
+    for (JsonVariant v : o["all"].as<JsonArray>())
+      if (st.trackCount < MAX_TRACKS && v.is<const char*>()) st.tracks[st.trackCount++] = strtoul(v, nullptr, 16), st.all = true;
     st.walk = clampInt(o["walk"], 0, MAX_WALK_MIN, 0);
     st.color = parseColor(o["color"] | "");
   }

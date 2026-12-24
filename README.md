@@ -1,6 +1,8 @@
 # Busanzeige (ESP32 „Cheap Yellow Display“)
 
-Live-Abfahrten des Nahverkehrs auf dem ESP32-2432S028R (2,8", ILI9341, Touch), eingestellt im Browser. Zwölf Verkehrsnetze, jedes mit eigenem Design und den offiziellen Linienfarben. Updates kommen automatisch über GitHub-Releases.
+Live-Abfahrten des Nahverkehrs auf dem ESP32-2432S028R (2,8", ILI9341, Touch), eingestellt im Browser. Zwölf Verkehrsnetze, jedes mit eigenem Design und den offiziellen Linienfarben. Ist eine Abfahrt an der Reihe, holt das passende Fahrzeug sie ab. Updates kommen automatisch über GitHub-Releases.
+
+![Ein Zug der S2 fährt ein, öffnet die Türen und nimmt die oberste Abfahrt mit, die anderen rücken nach](docs/bilder/animation.gif)
 
 ![Hell, dunkel, LED-Tafel, zwei Haltestellen mit Fußweg, drei und acht Zeilen](docs/bilder/varianten.png)
 
@@ -11,7 +13,7 @@ Dies ist ein Fork von [FelixGaebler/busanzeige](https://github.com/FelixGaebler/
 1. Einschalten. Es erscheint die WLAN-Liste. Netzwerk antippen, Passwort eintippen, OK.
 2. Es erscheint ein QR-Code mit der Adresse. Später steht er in der Info-Ansicht: oben auf die Titelzeile tippen.
 3. Code scannen oder `http://<ip>/` öffnen (in vielen Netzen geht auch `http://busanzeige.local/`).
-4. Verkehrsnetz wählen, Haltestelle suchen, Linien antippen, speichern. Nur angetippte Linien werden angezeigt.
+4. Verkehrsnetz wählen, Haltestelle suchen, Linien antippen oder „Alle Abfahrten“ wählen, speichern.
 
 Die erste Installation läuft per USB, danach kommen Updates übers Internet.
 
@@ -39,6 +41,7 @@ Die erste Installation läuft per USB, danach kommen Updates übers Internet.
 
 Die Vorschau malt die Anzeige selbst, mit denselben Daten und demselben Code wie der Bildschirm. Änderungen gelten erst nach „Speichern“.
 
+- **Abfahrten:** je Haltestelle einzelne Linien, auch nur in eine Richtung, oder „Alle Abfahrten“, wahlweise in alle Richtungen oder nur von bestimmten Gleisen und Steigen.
 - **Farben:** Zeile in der Vorschau antippen. Linie und Haltestelle lassen sich einzeln färben, ★ stellt die offizielle Farbe wieder her.
 - **Spalten:** blaue Punkte in der Vorschau ziehen, Doppelklick stellt auf automatisch. Zeilenzahl (3 bis 8) und Schriftgröße haben eigene Regler.
 - **Fußweg je Haltestelle:** Was zu Fuß nicht mehr zu schaffen ist, verschwindet oder wird auf Wunsch grau.
@@ -47,6 +50,18 @@ Die Vorschau malt die Anzeige selbst, mit denselben Daten und demselben Code wie
 - **Ziele kürzen:** Die eigene Stadt fällt weg, aus „Erfurt, Messe“ wird „Messe“. Weitere Wörter sind möglich.
 - **Sichern:** Einstellungen als Datei herunterladen und wieder laden.
 - Vom 24. bis 26. Dezember liegt Schnee auf der Titelzeile. Abschaltbar.
+
+### Animationen
+
+Alles einzeln abschaltbar, ohne sie springt die Anzeige wie früher.
+
+- **Weiche Übergänge:** Zeilen rücken auf, Seiten schieben sich, Minuten rollen weiter, die Helligkeit blendet über.
+- **Lange Ziele gleiten hin und her:** Sie behalten ihre Größe. Ausgeschaltet werden sie kleiner und dann gekürzt.
+- **Fahrzeug holt die oberste Abfahrt ab:** Es fährt ein, öffnet die Türen, jemand steigt ein, und es nimmt die Zeile mit. „Ausprobieren“ zeigt es sofort.
+
+![Die 41 Fahrzeuge](docs/bilder/fahrzeuge.png)
+
+Welches Fahrzeug kommt, hängt von Linie, Betreiber und Verkehrsmittel ab. In Karlsruhe ist es je Linie festgelegt ([Straßenbahn](https://de.wikipedia.org/wiki/Straßenbahn_Karlsruhe), [Stadtbahn](https://de.wikipedia.org/wiki/Stadtbahn_Karlsruhe), Stand Dezember 2026). Fahren auf einer Linie mehrere Typen, kommt der häufigste, denn welcher Wagen gerade unterwegs ist, melden die Netze nicht. Passt es nicht: Zeile in der Vorschau antippen und ein anderes wählen. Die Bilder sind selbst gezeichnet und nicht offiziell.
 
 ### Passwort
 
@@ -94,6 +109,7 @@ pio device monitor
 <http://localhost:8032/sim> zeigt links die Haltestelle (Klick auf den Bildschirm = Touch), rechts die Einstellungsseite im Handy. Es läuft der echte Code aus `src/` mit echten Abfahrten. Beim ersten Start ein WLAN antippen, jedes Passwort passt.
 
 - Einstellungen liegen in `.pio/sim-nvs.json`. Datei löschen = frisch geflashtes Gerät.
+- Mit der Umgebungsvariable `SIM_PORT=8033` läuft ein zweiter daneben, mit eigenen Einstellungen.
 - Der simulierte Bildschirm verhält sich wie die aktuellen Platinen: Ohne „Farben umkehren“ erscheint ein Negativ.
 - Nicht simuliert: Updates (melden immer „aktuell“), Touch-Kalibrierung, echtes WLAN, Speicherverbrauch und Geschwindigkeit des ESP32. Vor einem Release also weiterhin kurz auf einer Platine prüfen.
 
@@ -104,6 +120,8 @@ pio device monitor
 | `lib/busdata/` | alles ohne Hardware: Parser, Einstellungen, Zeilen, Farben, Anmeldung. Mit Tests. |
 | `src/fetcher.cpp`, `src/net.cpp` | Abfragen in einem eigenen Task, eine dauerhafte TLS-Verbindung |
 | `src/display.cpp` | malt die Anzeige in Streifen, für Bildschirm und Web-Vorschau |
+| `src/stage.cpp` | die Übergänge von einer Anzeige zur nächsten, auch das Fahrzeug |
+| `lib/busdata/vehicles.cpp` | die Fahrzeuge: wer welche Linie fährt, Baupläne und Farben |
 | `src/web.cpp`, `src/web_page.h` | Webserver und Seiten |
 | `sim/` | Ersatz für die Hardware auf dem Rechner |
 

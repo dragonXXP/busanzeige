@@ -5,11 +5,12 @@
 
 constexpr int MAX_STOPS = 4;
 constexpr int MAX_WALK_MIN = 60;
-constexpr int MAX_LINE_COLORS = 32;
+constexpr int MAX_LINE_COLORS = 32, MAX_LINE_CARS = 16;
+constexpr int MAX_TRACKS = 18;
 constexpr int BRIGHT_LEVELS = 5;
-// Saved as two NVS strings (each must stay below 4000 bytes). The first one keeps the format of version 1.x,
+// Saved as two NVS strings (each at most 4000 bytes with the final zero). The first one keeps the format of version 1.x,
 // so an older firmware still finds its stops after a rollback.
-constexpr int CORE_JSON_LEN = 3800, LOOK_JSON_LEN = 1800;
+constexpr int CORE_JSON_LEN = 3960, LOOK_JSON_LEN = 2400;
 constexpr int SETTINGS_JSON_LEN = CORE_JSON_LEN + LOOK_JSON_LEN;
 
 // Colors are 0x1RRGGBB; 0 = not set, so black stays a valid choice.
@@ -18,7 +19,10 @@ constexpr uint32_t COLOR_SET = 0x1000000;
 struct Stop {
   char lid[128];
   char name[48];
-  char lines[256];  // "81,SB54>H" (>H / >R = only that direction); "" = no line ticked, stop shows nothing
+  char lines[256];  // "81,SB54>H" (>H / >R = only that direction); "" = no line ticked
+  bool all;         // every departure instead of the ticked lines
+  uint32_t tracks[MAX_TRACKS];  // ... but only from these platforms
+  uint8_t trackCount;           // 0 = from all
   uint8_t walk;     // minutes to walk there; 0 = ignore
   uint32_t color;   // stripe in front of its rows
 };
@@ -28,6 +32,11 @@ enum class Mode : uint8_t { LIGHT, DARK, AUTO };  // AUTO = dark at night
 struct LineColor {
   char line[LINE_LEN];
   uint32_t color;
+};
+
+struct LineCar {
+  char line[LINE_LEN];
+  uint8_t car;  // index into the vehicles
 };
 
 struct Look {
@@ -45,9 +54,14 @@ struct Look {
   bool showMissed = false;    // false = hide what can't be reached on foot any more, true = grey it out
   bool shortCity = true;      // at "Erfurt, Anger" the destination "Erfurt, Messe" is just "Messe"
   bool festive = true;        // snow in the title bar on Dec 24-26
+  bool smooth = true;         // rows, pages and minutes glide instead of jumping
+  bool train = true;          // a little vehicle takes the top departure away
+  bool scroll = true;         // long texts keep their size and glide back and forth; false = smaller, then cut
   char title[32] = "";        // "" = automatic
   LineColor colors[MAX_LINE_COLORS] = {};
   int colorCount = 0;
+  LineCar cars[MAX_LINE_CARS] = {};  // own choice instead of the usual vehicle of a line
+  int carCount = 0;
 };
 
 struct Settings {
@@ -58,6 +72,10 @@ struct Settings {
   bool invert;    // some CYD panels show a negative without display inversion
   Look look;
 };
+
+bool stopActive(const Stop& s);  // false = nothing chosen yet, the stop shows nothing
+Wanted wantedAt(const Stop& s);  // points into s
+bool sameChoice(const Stop& a, const Stop& b);  // same stop, same lines, same platforms
 
 uint32_t parseColor(const char* hex);  // "#a0302c" -> 0x1a0302c, anything else -> 0
 bool nightActive(const Look& look, int minuteOfDay);  // also across midnight; from == to means never

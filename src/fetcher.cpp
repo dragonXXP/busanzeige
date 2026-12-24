@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <time.h>
+#include <atomic>
 #include <cstring>
 #include <mutex>
 #include "provider.h"
@@ -19,12 +20,13 @@ static std::mutex lock;  // guards everything here
 static Settings cfg;
 static Cache cache[MAX_STOPS];
 static uint32_t generation = 0;
+static std::atomic<bool> paused(false);
 static bool kicked = true, screenOff = false, ever = false;
 
 static bool sameSource(const Settings& a, const Settings& b) {
   if (strcmp(a.provider, b.provider) || a.count != b.count) return false;
   for (int i = 0; i < a.count; i++)
-    if (strcmp(a.stops[i].lid, b.stops[i].lid) || strcmp(a.stops[i].lines, b.stops[i].lines)) return false;
+    if (!sameChoice(a.stops[i], b.stops[i])) return false;
   return true;
 }
 
@@ -40,6 +42,8 @@ void fetcherConfigure(const Settings& s) {
   generation++;
   kicked = true;
 }
+
+void fetcherPause(bool on) { paused = on; }
 
 void fetcherScreen(bool off) {
   std::lock_guard<std::mutex> l(lock);
@@ -57,7 +61,7 @@ static bool loadAll(const Settings& s, uint32_t gen, int want) {
   static Departure buf[PER_STOP];
   bool ok = true;
   for (int i = 0; i < s.count; i++) {
-    if (!*s.stops[i].lines) continue;  // no line ticked = show nothing from this stop (user decision)
+    if (!stopActive(s.stops[i])) continue;
     int limit, seen = 0, reachable = 0;
     {
       std::lock_guard<std::mutex> l(lock);
@@ -66,7 +70,7 @@ static bool loadAll(const Settings& s, uint32_t gen, int want) {
     }
     const uint32_t t = millis();
     const Secs from = time(nullptr) + s.stops[i].walk * 60;
-    const int got = providerBoard(providerById(s.provider), s.stops[i].lid, s.stops[i].lines, limit, seen, buf, PER_STOP, from);
+    const int got = providerBoard(providerById(s.provider), s.stops[i].lid, wantedAt(s.stops[i]), limit, seen, buf, PER_STOP, from);
     Serial.printf("stop %d: %d of %d in %u ms\n", i, got, seen, unsigned(millis() - t));
     std::lock_guard<std::mutex> l(lock);
     if (gen != generation) return true;
@@ -91,6 +95,7 @@ static void run(void*) {
   int failures = 0, wait = 0;
   uint32_t last = 0;
   for (;; delay(100)) {
+    if (paused) continue;
     uint32_t gen;
     {
       std::lock_guard<std::mutex> l(lock);
@@ -107,7 +112,7 @@ static void run(void*) {
     Secs next = 3600;
     std::lock_guard<std::mutex> l(lock);
     for (int i = 0; i < s.count; i++) {
-      stops += *s.stops[i].lines != 0;
+      stops += stopActive(s.stops[i]);
       for (int k = 0; k < cache[i].count; k++) {
         const Secs left = effective(cache[i].deps[k]) - time(nullptr);
         if (left > 0 && left < next) next = left;
@@ -129,7 +134,7 @@ int fetcherBoard(const Settings& s, Secs now, Departure* out, int max, BoardStat
   int n = 0;
   bool any = false, old = false;
   for (int i = 0; i < s.count; i++) {
-    if (!*s.stops[i].lines) continue;
+    if (!stopActive(s.stops[i])) continue;
     const Cache* c = nullptr;
     for (int k = 0; k < cfg.count && !strcmp(cfg.provider, s.provider); k++)
       if (!strcmp(cfg.stops[k].lid, s.stops[i].lid)) c = &cache[k];
@@ -140,7 +145,7 @@ int fetcherBoard(const Settings& s, Secs now, Departure* out, int max, BoardStat
     any = true;
     old |= now - c->loaded > (screenOff ? 700 : 120);  // a single failed attempt is no reason to worry anyone
     for (int k = 0; k < c->count && n < max; k++) {
-      if (!lineAllowed(c->deps[k].line, c->deps[k].dir, s.stops[i].lines)) continue;
+      if (!isWanted(c->deps[k], wantedAt(s.stops[i]))) continue;
       out[n] = c->deps[k];
       out[n].stop = i;
       shortenDest(out[n++].dest, s.stops[i].name, s);

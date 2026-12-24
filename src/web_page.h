@@ -88,6 +88,11 @@ summary{cursor:pointer;padding:8px 0;font-weight:600}
 .results{list-style:none;margin:6px 0 0;padding:0;border-radius:9px;overflow:hidden}
 .results button{width:100%;text-align:left;background:var(--soft);border:0;border-bottom:1px solid var(--line);padding:12px 14px}
 .results button:hover{background:var(--line)}
+.dirs{display:grid;gap:8px;margin:12px 0}
+.dirs button{text-align:left;padding:10px 12px;border-radius:9px;border:2px solid var(--line);background:var(--card);font-weight:600}
+.dirs [aria-pressed=true]{border-color:var(--focus);box-shadow:inset 0 0 0 1px var(--focus)}
+.dirs .note{display:block;margin:2px 0 0}
+#cc{display:block;box-sizing:content-box;margin:0 auto 10px;padding:6px 10px;border-radius:8px;image-rendering:pixelated;max-width:calc(100% - 20px)}
 /* designs */
 .designs{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
 .design{text-align:left;padding:0;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
@@ -158,6 +163,14 @@ dialog::backdrop{background:#0005}
   <div id="own" hidden><button class="link" id="ownBtn">Alle eigenen Linienfarben zurücksetzen</button></div>
 </section>
 
+<section class="card"><h2>Animationen</h2>
+  <label class="row"><span>Weiche Übergänge<br><span class="note">Zeilen, Seiten und Minuten gleiten, statt zu springen.</span></span><input type="checkbox" class="sw" id="smooth"></label>
+  <label class="row"><span>Lange Ziele gleiten hin und her<br><span class="note">Auf der Anzeige behalten sie ihre volle Größe, statt kleiner zu werden.</span></span><input type="checkbox" class="sw" id="scroll"></label>
+  <label class="row"><span>Fahrzeug holt die oberste Abfahrt ab<br><span class="note">Es fährt ein, öffnet die Türen und nimmt die Zeile mit.</span></span><input type="checkbox" class="sw" id="train"></label>
+  <div class="row"><span class="note" id="playNote" role="status">Läuft hier in der Vorschau und auf der Anzeige.</span><button class="btn" id="play">Ausprobieren</button></div>
+  <p class="note">Welches Fahrzeug kommt, richtet sich nach der Linie. Zum Ändern eine Zeile in der Vorschau antippen.</p>
+</section>
+
 <section class="card"><h2>Helligkeit und Nacht</h2>
   <label class="row"><span>Helligkeit am Tag</span><span class="pair"><input type="range" id="level" min="1" max="5"><span class="val" id="levelV"></span></span></label>
   <label class="row"><span>Nachtmodus</span><input type="checkbox" class="sw" id="night"></label>
@@ -185,14 +198,15 @@ dialog::backdrop{background:#0005}
 <div class="bar" id="bar" role="region" aria-label="Änderungen"><div><span id="barMsg" role="status"></span><span class="pair"><button id="undo">Verwerfen</button><button class="go" id="save">Speichern</button></span></div></div>
 
 <dialog id="dlg"><h2 id="dT"></h2><div class="sws" id="dL"></div>
+  <div id="dCar"><h3>Fahrzeug</h3><canvas id="cc" width="1" height="1" aria-hidden="true"></canvas><select id="dV" aria-label="Fahrzeug der Linie"></select></div>
   <div id="dStop"><h3 id="dS"></h3><div class="sws" id="dSc"></div>
   <div class="row" style="margin-top:12px"><span>Fußweg</span><span class="pair" id="dW"></span></div></div>
   <button class="btn" id="dClose" style="margin-top:18px;width:100%">Fertig</button></dialog>
 
 <script>
 const MAX=4,$=id=>document.getElementById(id);
-let cfg={provider:'',stops:[],hide:[],invert:false,look:{}},saved='',state={providers:[],designs:[]},night=false,meta=null;
-const linesOf={},bare=l=>l.split('>')[0],key=l=>bare(l).replaceAll(' ','');  // "S1" and "S 1" are the same line; "S1>H" = only that direction
+let cfg={provider:'',stops:[],hide:[],invert:false,look:{}},saved='',state={providers:[],designs:[],cars:[]},night=false,meta=null;
+const linesOf={},tracksOf={},bare=l=>l.split('>')[0],key=l=>bare(l).replaceAll(' ','');  // "S1" and "S 1" are the same line; "S1>H" = only that direction
 const PALETTE=['#c8102e','#e87722','#f2c500','#4f9d2f','#00857c','#0077c8','#1b3a8c','#7b3f98','#d6437f','#6b4a2b','#5b6770'];
 function el(tag,props,...kids){const e=document.createElement(tag),{style,data,...rest}=props||{};Object.assign(e,rest);
   for(const k in style||{})e.style.setProperty(k,style[k]);Object.assign(e.dataset,data||{});e.append(...kids);return e}
@@ -227,31 +241,78 @@ function drawDialog(){
   if(!dlgFor)return;const{line,stop}=dlgFor,s=cfg.stops[stop];
   $('dT').textContent=line?'Linie '+line:'Haltestelle';$('dL').hidden=!line;
   if(line)swatches($('dL'),ownColor(line),official(line,s&&s.lid)||official(line)||'#5b6770',c=>{setOwn(line,c);changed()});
+  $('dCar').hidden=!line;if(line)drawCarChoice(line,s&&s.lid);
   $('dStop').hidden=!s;
   if(s){$('dS').textContent=(line?'Haltestelle ':'')+s.name;swatches($('dSc'),s.color,null,c=>{if(c)s.color=c;else delete s.color;changed()});$('dW').replaceChildren(...stepper(s))}
 }
+// --- vehicles
+const carName=id=>(state.cars.find(c=>c.id===id)||{}).name||'';
+const ownCar=line=>{const k=Object.keys(cfg.look.cars).find(x=>key(x)===key(line));return k?cfg.look.cars[k]:''};
+function usualCar(line,lid){const f=(linesOf[lid]||[]).find(x=>key(x.name)===key(line)),r=meta&&meta.rows.find(x=>key(x.line)===key(line));return r&&!ownCar(line)?r.car:f?f.car:''}
+async function loadCar(id,line,opt){  // pictures and movement come from the display, so it looks the same here
+  const mono=(cfg.look.design||cfg.provider)==='led';
+  const r=await api('/api/car?'+new URLSearchParams({id,line,dark:mono?1:isDark(),mono:+mono,...opt}));if(!r.ok)throw 0;
+  const b=new Uint8Array(await r.arrayBuffer());let i=b.indexOf(10);const m=JSON.parse(new TextDecoder().decode(b.subarray(0,i++)));
+  const ink=m.inks.map(c=>{const n=parseInt(c.slice(1),16);return(255<<24|(n&255)<<16|n&0xff00|n>>16)>>>0});
+  const next=(w,h)=>{const im=new ImageData(w,h),px=new Uint32Array(im.data.buffer);for(let p=0;p<w*h;i+=2){if(b[i+1])px.fill(ink[b[i+1]],p,p+b[i]);p+=b[i]}
+    const c=el('canvas',{width:w,height:h});c.getContext('2d').putImageData(im,0,0);return c};
+  m.track=next(m.tile,m.h);m.man=[0,1,2].map(()=>next(m.manW,m.manH));m.cars=[];while(i<b.length)m.cars.push(next(m.w,m.h));return m}
+let carNo=0;
+const rowColor=()=>meta?'rgb('+[...$('cv').getContext('2d').getImageData(319,meta.rowY+1,1,1).data].slice(0,3)+')':'#fff';
+async function drawCarChoice(line,lid){
+  const usual=usualCar(line,lid),own=ownCar(line),sel=$('dV'),no=++carNo;
+  sel.replaceChildren(el('option',{value:'',textContent:'Passend zur Linie'+(usual?' ('+carName(usual)+')':'')}),...state.cars.map(c=>el('option',{value:c.id,textContent:c.name})));sel.value=own;
+  sel.onchange=()=>{for(const k of Object.keys(cfg.look.cars))if(key(k)===key(line))delete cfg.look.cars[k];if(sel.value)cfg.look.cars[key(line)]=sel.value;changed()};
+  if(!(own||usual))return;
+  try{const m=await loadCar(own||usual,line),c=$('cc');if(no!==carNo)return;c.width=m.w;c.height=m.h;c.style.width=m.w*2.6+'px';c.style.background=rowColor();c.getContext('2d').drawImage(m.cars[0],0,0)}catch(e){}
+}
+let playing=false;
+$('play').onclick=async()=>{
+  if(playing)return;
+  if(!meta||!meta.rows.length){$('playNote').textContent='Dafür muss mindestens eine Abfahrt zu sehen sein.';return}
+  playing=true;$('play').disabled=true;
+  try{
+    const r=meta.rows[0],m=await loadCar(r.car,r.line,{seed:r.key,rowH:meta.rowH,left:meta.xDest-4,right:meta.xMin,play:1}),g=$('cv').getContext('2d'),base=el('canvas',{width:320,height:240}),y0=meta.rowY,h=meta.rowH;
+    base.getContext('2d').drawImage($('cv'),0,0);api('/api/play',jsonBody({})).catch(()=>{});
+    const bg=rowColor(),k=m.scale,put=(c,x,row)=>g.drawImage(c,0,0,c.width,c.height,x,y0+m.top+(row-m.first)*k,c.width*k,c.height*k);
+    const run=(ms,frame)=>new Promise(done=>{const t0=performance.now();(function f(){const t=Math.min(performance.now()-t0,ms);frame(t);t<ms?requestAnimationFrame(f):done()})()});
+    g.imageSmoothingEnabled=false;$('screen').scrollIntoView({block:'nearest'});
+    await run((m.frames.length-1)*m.step,t=>{
+      const i=Math.min(t/m.step|0,m.frames.length-2),a=m.frames[i],z=m.frames[i+1],mid=j=>Math.round(a[j]+(z[j]-a[j])*(t/m.step-i)),x=mid(0);
+      g.save();g.beginPath();g.rect(0,y0,320,h);g.clip();g.drawImage(base,0,0);
+      const tail=Math.max(a[4]?0:Math.min(x+2*k,meta.xDest-4),0),nose=x+(m.w-3)*k;if(nose>tail){g.fillStyle=bg;g.fillRect(tail,y0,nose-tail,h)}
+      for(let c=0;c<320;c+=m.tile*k)put(m.track,c,0);
+      put(m.cars[a[1]],x,0);if(a[3]>=0)put(m.man[a[3]],z[3]>=0?mid(2):a[2],m.h-1-m.manH);g.restore()});
+    if(cfg.look.smooth)await run(450,t=>{const e=t/450,q=e<.5?4*e*e*e:1-4*(1-e)**3;
+      g.save();g.beginPath();g.rect(0,y0,320,240-y0);g.clip();g.fillStyle=bg;g.fillRect(0,y0,320,240-y0);g.drawImage(base,0,y0+h,320,240-y0-h,0,Math.round(y0+h*(1-q)),320,240-y0-h);g.restore()});
+  }catch(e){$('playNote').textContent='Das Fahrzeug konnte nicht geladen werden.'}
+  playing=false;$('play').disabled=false;setTimeout(preview,cfg.look.smooth?350:900);
+};
 $('dClose').onclick=()=>$('dlg').close();
 $('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};
 $('dlg').onclose=()=>dlgFor=null;
 
 // --- preview: painted by the display itself ---
 let busy=false,again=false,timer;
-function source(c){return JSON.stringify([c.provider,c.stops.map(s=>[s.lid,[...s.lines].sort()])])}
+function source(c){return JSON.stringify([c.provider,c.stops.map(s=>[s.lid,s.all||[...s.lines].sort()])])}
 function demo(){
   const per=cfg.stops.map(()=>[]);
-  cfg.stops.forEach((s,i)=>s.lines.forEach(l=>{const d=l.split('>')[1],info=(linesOf[s.lid]||[]).find(x=>key(x.name)===key(l))||{};
-    (d?[d]:['H','R']).forEach(x=>{if(info[x]||!d&&x==='H')per[i].push({line:bare(l),dest:(info[x]||'Ziel').split(' / ')[0],stop:i})})}));
+  cfg.stops.forEach((s,i)=>s.all?(tracksOf[s.lid]||[]).filter(t=>goesTo(s,t.id)).forEach(t=>t.trips.forEach(([line,dest,kind,op])=>per[i].push({line,dest,kind,op,stop:i})))
+    :s.lines.forEach(l=>{const d=l.split('>')[1],info=(linesOf[s.lid]||[]).find(x=>key(x.name)===key(l))||{};
+    (d?[d]:['H','R']).forEach(x=>{if(info[x]||!d&&x==='H')per[i].push({line:bare(l),dest:(info[x]||'Ziel').split(' / ')[0],kind:info.kind,op:info.op,stop:i})})}));
   const out=[];for(let k=0;k<16;k++)for(const p of per.slice().reverse())if(p[k])out.push(p[k]);  // take turns, the newest stop first
   const first=Math.max(0,...cfg.stops.map(s=>s.walk||0))*60;
   return out.slice(0,16).map((d,i)=>({...d,in:(first||70)+i*170+20,late:i%4===1?3:0,live:i%5!==4}));
 }
 async function preview(){
+  if(playing)return;
   if(busy){again=true;return}
   busy=true;
   try{
     const fresh=source(cfg)!==source(JSON.parse(saved)),body=fresh?{...cfg,demo:demo()}:cfg;
     const r=await api('/api/preview?dark='+isDark(),jsonBody(body));if(!r.ok)throw 0;
     const b=new Uint8Array(await r.arrayBuffer()),nl=b.indexOf(10);
+    if(playing){busy=false;return}
     const had=JSON.stringify(meta&&meta.official);meta=JSON.parse(new TextDecoder().decode(b.subarray(0,nl)));
     if(JSON.stringify(meta.official)!==had)keepFocus($('stops'),render);
     const img=new ImageData(320,240),px=new Uint32Array(img.data.buffer);
@@ -288,10 +349,22 @@ function overlay(){
 
 // --- stops ---
 async function loadLines(s){
-  try{const r=await api('/api/lines?provider='+encodeURIComponent(cfg.provider)+'&lid='+encodeURIComponent(s.lid));if(!r.ok)throw 0;linesOf[s.lid]=await r.json()}
+  try{const r=await api('/api/lines?provider='+encodeURIComponent(cfg.provider)+'&lid='+encodeURIComponent(s.lid));if(!r.ok)throw 0;const j=await r.json();linesOf[s.lid]=j.lines;tracksOf[s.lid]=j.tracks}
   catch(e){linesOf[s.lid]=null}
   render();soon();
 }
+const goesTo=(s,id)=>s.all===true||Array.isArray(s.all)&&s.all.includes(id);
+const some=(list,n)=>[...new Set(list)].slice(0,n).join(', ')+(new Set(list).size>n?' …':'');
+function platform(t){const rail=t.trips.some(x=>[1,2,3,4,5].includes(x[2]));return!t.name?'':/^[A-Za-z]{2}/.test(t.name)?t.name:(rail&&/^\d+ *(\(|$)/.test(t.name)?'Gleis ':'Steig ')+t.name}
+function directions(s){  // everything from the stop, or only the platforms one goes to
+  const known=tracksOf[s.lid],ids=(known||[]).map(t=>t.id),lost=Array.isArray(s.all)?s.all.filter(id=>!ids.includes(id)):[];
+  const pick=id=>{const now=s.all===true?[]:s.all,next=now.includes(id)?now.filter(x=>x!==id):[...now,id];
+    const all=!next.length||ids.length>1&&ids.every(x=>next.includes(x));s.all=all||next.slice(0,18);changed();
+    if(!all&&next.length>18)$('barMsg').textContent='Mehr als 18 einzelne Richtungen gehen nicht.'};
+  const b=(text,note,on,f)=>el('button',{type:'button',ariaPressed:String(on),onclick:f},text,note?el('span',{className:'note',textContent:note}):'');
+  return el('div',{className:'dirs'},b(ids.length===2?'Beide Richtungen':'Alle Richtungen','',s.all===true,()=>{s.all=true;changed()}),
+    ...(ids.length>1||lost.length?known||[]:[]).map(t=>b('→ '+some(t.trips.map(x=>x[1]),3),[platform(t),some(t.trips.map(x=>x[0]),8)].filter(Boolean).join(' · '),s.all!==true&&goesTo(s,t.id),()=>pick(t.id))),
+    ...lost.map(id=>b('Früher gewählte Richtung','Hier fährt gerade nichts.',true,()=>pick(id))))}
 const opened=new Set();
 function render(){
   const box=$('stops');box.replaceChildren();
@@ -310,11 +383,13 @@ function render(){
       sel.value=dir;sel.disabled=!dir&&!(info.H&&info.R);
       list.append(el('div',{},el('button',{className:'badge',style:tint(colorOf(l,s.lid)),textContent:l,ariaLabel:'Farbe der Linie '+l,onclick(){openDialog(l,i)}}),sel))});
     more.append(list);
-    const note=known===undefined?'Linien werden geladen …':known===null?'Linien konnten nicht geladen werden.':s.lines.length?'':'Tippe die Linien an, die du sehen willst.';
+    const note=known===undefined?'Linien werden geladen …':known===null?'Linien konnten nicht geladen werden.':s.all||s.lines.length?'':'Tippe die Linien an, die du sehen willst.';
+    const which=el('div',{className:'seg',style:{width:'fit-content','margin-top':'12px'}},...[['Einzelne Linien',false],['Alle Abfahrten',true]].map(([t,all])=>
+      el('button',{type:'button',textContent:t,ariaPressed:String(!!s.all===all),onclick(){if(all)s.all=s.all||true;else delete s.all;changed()}})));
     box.append(el('section',{className:'stop',style:s.color?{'--c':s.color}:{}},
       el('div',{className:'head'},el('span',{className:'name',textContent:s.name}),el('button',{className:'link',textContent:'Entfernen',onclick(){cfg.stops.splice(i,1);changed()}})),
-      chips,note?el('p',{className:'note',textContent:note}):'',
-      s.lines.length?more:'',
+      which,s.all?directions(s):chips,note?el('p',{className:'note',textContent:note}):'',
+      s.lines.length&&!s.all?more:'',
       el('div',{className:'row'},el('span',{},'Fußweg',el('br'),el('span',{className:'note',textContent:s.walk?'„Los!“ erscheint, wenn du losgehen musst.':'Blendet aus, was du nicht mehr erreichst.'})),el('span',{className:'pair'},...stepper(s))),
       el('div',{className:'row'},el('span',{textContent:'Farbstreifen'}),el('button',{className:'dot',style:s.color?{'--c':s.color}:{},ariaLabel:'Farbe der Haltestelle '+s.name,onclick(){openDialog('',i)}}))));
   });
@@ -338,7 +413,7 @@ async function search(){
 $('provider').onchange=e=>{
   const next=e.target.value;
   if(cfg.stops.length&&!confirm('Die Haltestellen gehören zum bisherigen Netz und werden entfernt. Netz wechseln?')){e.target.value=cfg.provider;return}
-  cfg.provider=next;cfg.stops=[];cfg.look.colors={};$('results').replaceChildren();$('q').value='';changed();
+  cfg.provider=next;cfg.stops=[];cfg.look.colors={};cfg.look.cars={};$('results').replaceChildren();$('q').value='';changed();
 };
 $('hide').oninput=()=>{cfg.hide=$('hide').value.split(',').map(w=>w.trim()).filter(Boolean);changed(true)};
 
@@ -346,7 +421,7 @@ $('hide').oninput=()=>{cfg.hide=$('hide').value.split(',').map(w=>w.trim()).filt
 const pad=n=>String(n).padStart(2,'0'),clock=m=>pad(m/60|0)+':'+pad(m%60);
 const SIZE=['auto','XS','S','M','L','XL','XXL'],AUTO0={text:1,lineW:24,minW:30};
 ['rows','text','lineW','minW','level','nightLevel'].forEach(k=>$(k).oninput=()=>{const v=+$(k).value;cfg.look[k]=AUTO0[k]&&v<AUTO0[k]?0:v;changed(true)});
-['head','cols','badges','showMissed','festive','night','shortCity'].forEach(k=>$(k).onchange=()=>{cfg.look[k]=$(k).checked;changed()});
+['head','cols','badges','showMissed','festive','night','shortCity','smooth','train','scroll'].forEach(k=>$(k).onchange=()=>{cfg.look[k]=$(k).checked;changed()});
 ['nightFrom','nightTo'].forEach(k=>$(k).onchange=()=>{const[h,m]=$(k).value.split(':');if(m!==undefined)cfg.look[k]=h*60+ +m;changed()});
 $('title').oninput=()=>{cfg.look.title=$('title').value;changed(true)};
 [...$('mode').children].forEach(b=>b.onclick=()=>{cfg.look.mode=b.dataset.v;if(b.dataset.v!=='light'){cfg.look.night=b.dataset.v==='auto'||cfg.look.night}changed()});
@@ -361,7 +436,7 @@ function drawLook(){
   const w=v=>v?v+' px':'auto';
   for(const[k,t]of[['rows',l.rows],['text',SIZE[l.text]],['lineW',w(l.lineW)],['minW',w(l.minW)],['level',l.level+' / 5'],['nightLevel',l.nightLevel?l.nightLevel+' / 5':'aus']]){
     $(k).value=l[k]||$(k).min;$(k+'V').textContent=t}
-  for(const k of['head','cols','badges','showMissed','festive','night','shortCity'])$(k).checked=l[k];
+  for(const k of['head','cols','badges','showMissed','festive','night','shortCity','smooth','train','scroll'])$(k).checked=l[k];
   for(const k of['nightFrom','nightTo'])$(k).value=clock(l[k]);
   if(document.activeElement!==$('title'))$('title').value=l.title;
   if(document.activeElement!==$('hide'))$('hide').value=cfg.hide.join(', ');
@@ -379,14 +454,14 @@ function keepFocus(box,draw){const a=document.activeElement,path=[];
   for(let e=a;e!==box;e=e.parentElement)path.unshift([...e.parentElement.children].indexOf(e));
   draw();let e=box;for(const i of path)e=e&&e.children[i];if(e&&e!==a)e.focus({preventScroll:true})}
 function changed(light){if(!light)keepFocus($('stops'),render);keepFocus($('designs'),drawLook);keepFocus($('dlg'),drawDialog);const dirty=JSON.stringify(cfg)!==saved;$('bar').classList.toggle('on',dirty);if(dirty)$('barMsg').textContent='Noch nicht gespeichert';soon()}
-function adopt(c){c.look.colors=c.look.colors||{};c.stops.forEach(s=>s.walk=s.walk||0);cfg=c;saved=JSON.stringify(c);$('provider').value=cfg.provider;render();drawLook();$('bar').classList.remove('on')}
+function adopt(c){c.look.colors=c.look.colors||{};c.look.cars=c.look.cars||{};c.stops.forEach(s=>s.walk=s.walk||0);cfg=c;saved=JSON.stringify(c);$('provider').value=cfg.provider;render();drawLook();$('bar').classList.remove('on')}
 $('undo').onclick=()=>{adopt(JSON.parse(saved));cfg.stops.forEach(s=>linesOf[s.lid]||loadLines(s));soon()};
 $('save').onclick=async()=>{
   $('save').disabled=true;$('barMsg').textContent='Wird gespeichert …';
   try{const r=await api('/api/settings',jsonBody(cfg));if(!r.ok)throw 0;
-    const sent=JSON.stringify(cfg),got=await(await api('/api/settings')).json(),lost=cfg.stops.some((s,i)=>!got.stops[i]||got.stops[i].lines.length<s.lines.length);
+    const sent=JSON.stringify(cfg),got=await(await api('/api/settings')).json(),lost=cfg.stops.some((s,i)=>!got.stops[i]||got.stops[i].lines.length<s.lines.length)||Object.keys(got.look.cars).length<Object.keys(cfg.look.cars).length;
     if(JSON.stringify(cfg)===sent)adopt(got);
-    if(lost){$('barMsg').textContent='Gespeichert, aber nicht alle Linien passten in den Speicher.';$('bar').classList.add('on')}
+    if(lost){$('barMsg').textContent='Gespeichert, aber nicht alles passte in den Speicher.';$('bar').classList.add('on')}
     setTimeout(preview,2500);preview();
   }catch(e){$('barMsg').textContent='Speichern fehlgeschlagen. Ist die Anzeige im WLAN?'}
   $('save').disabled=false;
@@ -398,7 +473,7 @@ $('backup').onclick=()=>{const a=el('a',{href:URL.createObjectURL(new Blob([JSON
 $('restore').onclick=()=>$('file').click();
 $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;
   try{const c=JSON.parse(await f.text());if(!Array.isArray(c.stops)||!c.provider)throw 0;
-    cfg={provider:c.provider,stops:c.stops,hide:c.hide||[],invert:cfg.invert,look:{...cfg.look,...c.look}};cfg.look.colors=cfg.look.colors||{};$('provider').value=cfg.provider;changed();cfg.stops.forEach(loadLines)}
+    cfg={provider:c.provider,stops:c.stops,hide:c.hide||[],invert:cfg.invert,look:{...cfg.look,...c.look}};cfg.look.colors=cfg.look.colors||{};cfg.look.cars=cfg.look.cars||{};$('provider').value=cfg.provider;changed();cfg.stops.forEach(loadLines)}
   catch(e){alert('Das ist keine Sicherung der Busanzeige.')}};
 const UPD={checking:'Suche nach Updates …',up_to_date:'aktuell',available:'neue Version verfügbar',installing:'Update wird installiert …',failed:'Fehler'};
 let polling=null;

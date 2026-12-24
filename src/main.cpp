@@ -7,6 +7,7 @@
 #include "display.h"
 #include "fetcher.h"
 #include "ota.h"
+#include "stage.h"
 #include "store.h"
 #include "touch.h"
 #include "web.h"
@@ -41,7 +42,8 @@ static void updateBacklight() {
   static int shown = -1;
   const int level = wantedBacklight();
   if (level == shown) return;
-  setBacklight(shown = level);
+  setBacklight(level, shown >= 0 && settings.look.smooth);
+  shown = level;
   fetcherScreen(level == 0);
 }
 
@@ -51,19 +53,21 @@ static void showUrl(const char* title) {
   drawSetupHint(title, url);
 }
 
-// Called every second, but paints only when something changed.
+// Called twice a second, but paints only when something changed.
 static void showBoard() {
-  static Board now, shown;
+  static Board now;
   static bool dark = false;
-  if (repaint || dark != darkActive(settings.look, isNight())) displayTheme(settings, dark = darkActive(settings.look, isNight()));
+  if (stageBusy() && !repaint) return;
+  if (repaint || dark != darkActive(settings.look, isNight())) repaint = true, displayTheme(settings, dark = darkActive(settings.look, isNight()));
   bool anyLines = false;
-  for (int i = 0; i < settings.count; i++) anyLines |= *settings.stops[i].lines != 0;
+  for (int i = 0; i < settings.count; i++) anyLines |= stopActive(settings.stops[i]);
   enum Message { NONE, CLOCK, NO_LINE, NO_STOP };
   static Message message = NONE;
   const Message want = !anyLines ? (settings.count ? NO_LINE : NO_STOP) : clockReady() ? NONE : CLOCK;
   if (want != message) message = want, repaint = true;
   if (want) {
     if (repaint) {
+      stageStop();
       if (want == CLOCK) drawMessage("Abfahrten", "Uhrzeit wird geladen ...");
       else showUrl(want == NO_LINE ? "Keine Linie ausgewählt" : "Keine Haltestelle");
     }
@@ -80,9 +84,7 @@ static void showBoard() {
   now.page = page;
   now.dark = dark;
   if (page) copyStr(now.title, "Danach", sizeof now.title);
-  if (!repaint && !memcmp(&now, &shown, sizeof now)) return;
-  drawBoard(now, settings);
-  shown = now;
+  stageShow(now, settings, repaint, !wantedBacklight());
   repaint = false;
 }
 
@@ -168,9 +170,11 @@ static void boardTapped(int y) {
     return;
   }
   wokenAt = millis();
+  if (stageBusy()) stageStop(), repaint = true;  // no waiting for the animation
   const bool more = total > (page + 1) * settings.look.rows;
   if (y < 35 || (!more && !page)) {  // title bar, or nothing to leaf through
     state = State::INFO;
+    stageStop();
     updateBacklight();
     return showInfo();
   }
@@ -210,6 +214,7 @@ void loop() {
   int x, y;
   webLoop();
   updateBacklight();
+  backlightLoop();
   if (state == State::WIFI_SETUP) {
     otaMarkHealthy();  // the setup screen works, so this version is usable
     const int r = wifiSetupLoop();
@@ -229,7 +234,8 @@ void loop() {
   if (state == State::BOARD) {
     if (tapped) boardTapped(y);
     static uint32_t lastTick = 0;
-    if (state == State::BOARD && (tapped || repaint || millis() - lastTick >= 500)) {
+    const bool done = state == State::BOARD && stageLoop(settings);
+    if (state == State::BOARD && (tapped || done || repaint || millis() - lastTick >= 500)) {
       lastTick = millis();
       showBoard();
     }
@@ -240,4 +246,5 @@ void loop() {
       repaint = true;
     }
   }
+  fetcherPause(stageBusy());
 }

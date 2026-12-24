@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cstring>
 #include <initializer_list>
+#include "vehicles.h"
 
 Secs isoUtcSecs(const char* s) {
   if (!s || strlen(s) < 16 || s[4] != '-' || s[7] != '-' || s[10] != 'T' || s[13] != ':') return -1;
@@ -24,10 +25,26 @@ void efaDepartureFilter(JsonDocument& f) {
   e["departureTimeEstimated"] = true;
   e["isCancelled"] = true;
   e["realtimeStatus"] = true;
-  e["transportation"]["number"] = true;
-  e["transportation"]["id"] = true;
-  e["transportation"]["destination"]["name"] = true;
+  e["location"]["id"] = true;
+  e["location"]["properties"]["platform"] = true;
+  JsonObject t = e["transportation"].to<JsonObject>();
+  t["number"] = true;
+  t["disassembledName"] = true;
+  t["id"] = true;
+  t["destination"]["name"] = true;
+  t["operator"]["code"] = true;
+  t["operator"]["name"] = true;
+  t["product"]["class"] = true;
+  t["product"]["name"] = true;
 }
+
+// Wuppertal's suspended railway has no "number", only the 60 behind it
+static const char* efaNumber(JsonVariant line) {
+  const char* number = line["number"] | "";
+  return *number ? number : line["disassembledName"] | "";
+}
+static Kind efaKind(JsonVariant line) { return kindOf(line["product"]["name"] | "", line["product"]["class"] | -1); }
+static uint8_t efaOperator(JsonVariant line) { return operatorOf(line["operator"]["code"] | "", line["operator"]["name"] | ""); }
 
 // "vrs:08576: :H:696" -> 'H'
 static char efaDir(const char* id) {
@@ -42,22 +59,28 @@ static bool hasStatus(JsonVariant st, const char* want) {
   return false;
 }
 
-int parseEfaDepartures(JsonDocument& doc, const char* csv, Departure* out, int max, Secs from) {
+int parseEfaDepartures(JsonDocument& doc, const Wanted& want, Departure* out, int max, Secs from) {
   JsonVariant events = doc["stopEvents"];
   if (!events.is<JsonArray>()) return -1;
   int n = 0;
   for (JsonObject e : events.as<JsonArray>()) {
     if (!makeRoom(out, n, max, from)) break;
-    const char* number = e["transportation"]["number"] | "";
+    JsonVariant line = e["transportation"];
+    const char* number = efaNumber(line);
     Secs plan = isoUtcSecs(e["departureTimePlanned"] | "");
     if (!*number || plan < 0) continue;
     Secs real = isoUtcSecs(e["departureTimeEstimated"] | "");
     if (real >= 0 && real - plan > MAX_PLAUSIBLE_DELAY_MIN * 60) continue;
     Departure& d = out[n];
     copyStr(d.line, number, sizeof d.line);
-    d.dir = efaDir(e["transportation"]["id"] | "");
-    if (!lineAllowed(d.line, d.dir, csv)) continue;
-    copyStr(d.dest, e["transportation"]["destination"]["name"] | "", sizeof d.dest);
+    d.dir = efaDir(line["id"] | "");
+    const char* platform = e["location"]["properties"]["platform"] | "";
+    copyStr(d.platform, platform, sizeof d.platform);
+    d.track = trackId(e["location"]["id"] | "", platform);
+    if (!isWanted(d, want)) continue;
+    d.kind = efaKind(line);
+    d.op = efaOperator(line);
+    copyStr(d.dest, line["destination"]["name"] | "", sizeof d.dest);
     d.plan = plan;
     d.real = real;
     d.stop = 0;
@@ -71,15 +94,20 @@ void efaLineFilter(JsonDocument& f) {
   f.clear();
   JsonObject l = f["lines"].add<JsonObject>();
   l["number"] = true;
+  l["disassembledName"] = true;
   l["id"] = true;
   l["destination"]["name"] = true;
+  l["operator"]["code"] = true;
+  l["operator"]["name"] = true;
+  l["product"]["class"] = true;
+  l["product"]["name"] = true;
 }
 
 int parseEfaLines(JsonDocument& doc, LineInfo* out, int n, int max) {
   for (JsonObject l : doc["lines"].as<JsonArray>()) {
     char line[LINE_LEN];
-    copyStr(line, l["number"] | "", sizeof line);  // cut like the departures, so they still match
-    n = addLine(out, n, max, line, efaDir(l["id"] | ""), l["destination"]["name"] | "");
+    copyStr(line, efaNumber(l), sizeof line);  // cut like the departures, so they still match
+    n = addLine(out, n, max, line, efaDir(l["id"] | ""), l["destination"]["name"] | "", efaKind(l), efaOperator(l));
   }
   sortLines(out, n);
   return n;

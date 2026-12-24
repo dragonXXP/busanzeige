@@ -2,6 +2,7 @@
 #include <ESPmDNS.h>
 #include <WebServer.h>
 #include <time.h>
+#include <memory>
 #include "auth.h"
 #include "board.h"
 #include "display.h"
@@ -9,6 +10,7 @@
 #include "ota.h"
 #include "provider.h"
 #include "session.h"
+#include "stage.h"
 #include "store.h"
 #include "themes.h"
 #include "web_page.h"
@@ -158,6 +160,15 @@ static void handleState() {
     o["stripe"] = hex(t.light.stripe);
     o["row"] = hex(t.light.row1);
   }
+  JsonArray cars = out["cars"].to<JsonArray>();
+  for (int i = 0; i < carCount(); i++) {
+    JsonObject o = cars.add<JsonObject>();
+    o["id"] = carAt(i).id;
+    o["name"] = carAt(i).name;
+  }
+  out["frameMs"] = stageFrameMs();  // to check from afar how smoothly it runs
+  out["heap"] = ESP.getFreeHeap();
+  out["heapMin"] = ESP.getMinFreeHeap();
   sendJson(200, out);
 }
 
@@ -194,16 +205,44 @@ static void handleLines() {
   String lid = server.arg("lid");
   if (lid.isEmpty()) return server.send(400, "application/json", "[]");
   const Provider& p = requestProvider();
-  int n = providerLines(p, lid.c_str(), scratch, SCRATCH, lines, MAX);
-  if (n < 0) return server.send(502, "application/json", "[]");
+  int found;
+  const int n = providerLines(p, lid.c_str(), scratch, SCRATCH, found, lines, MAX);
+  if (n < 0) return server.send(502, "application/json", "{}");
+  Settings& s = draft;  // only network and vehicles matter here
+  s = Settings{};
+  copyStr(s.provider, p.id, sizeof s.provider);
   JsonDocument out;
-  JsonArray a = out.to<JsonArray>();
+  JsonArray a = out["lines"].to<JsonArray>();
   for (int i = 0; i < n; i++) {
     JsonObject o = a.add<JsonObject>();
     o["name"] = lines[i].name;
     o["H"] = lines[i].to[0];
     o["R"] = lines[i].to[1];
     o["color"] = hex(officialColor(p.id, lines[i].name));
+    o["kind"] = int(lines[i].kind);
+    o["op"] = lines[i].op;
+    o["car"] = carAt(carFor(s, lines[i].name, lines[i].kind, lines[i].op)).id;
+  }
+  constexpr int MAX_PLATFORMS = 24;
+  std::unique_ptr<TrackInfo[]> tracks(new TrackInfo[MAX_PLATFORMS]);
+  const int platforms = uniqueTracks(scratch, found, tracks.get(), MAX_PLATFORMS);
+  JsonArray list = out["tracks"].to<JsonArray>();
+  for (int i = 0; i < platforms; i++) {
+    const TrackInfo& t = tracks[i];
+    JsonObject o = list.add<JsonObject>();
+    char id[9];
+    snprintf(id, sizeof id, "%08x", unsigned(t.id));
+    o["id"] = static_cast<char*>(id);
+    o["name"] = scratch[t.trips[0]].platform;
+    JsonArray trips = o["trips"].to<JsonArray>();
+    for (int k = 0; k < t.n; k++) {
+      const Departure& d = scratch[t.trips[k]];
+      JsonArray trip = trips.add<JsonArray>();
+      trip.add(d.line);
+      trip.add(d.dest);
+      trip.add(int(d.kind));
+      trip.add(d.op);
+    }
   }
   sendJson(200, out);
 }
@@ -217,8 +256,8 @@ static void flushPacket() {
   if (packed && !gone) server.sendContent(reinterpret_cast<const char*>(packet), packed), gone = millis() - t > 2000;
   packed = 0;
 }
-static void sendBand(TFT_eSprite& g, int) {
-  for (int y = 0; y < BAND_H; y++)
+static void sendBand(TFT_eSprite& g, int, int h) {
+  for (int y = 0; y < h; y++)
     for (int x = 0; x < 320;) {
       const uint16_t c = g.readPixel(x, y);
       int run = 1;
@@ -249,6 +288,8 @@ static void handlePreview() {
       d.plan = d.real - (o["late"] | 0) * 60;
       if (!(o["live"] | true)) d.real = -1;
       d.stop = o["stop"] | 0;
+      d.kind = Kind(o["kind"] | 0);
+      d.op = o["op"] | 0;
       shortenDest(d.dest, d.stop < s.count ? s.stops[d.stop].name : "", s);
     }
     sortDepartures(scratch, n);
@@ -268,6 +309,7 @@ static void handlePreview() {
     JsonObject o = rows.add<JsonObject>();
     o["line"] = b.rows[i].line, o["stop"] = b.rows[i].stop, o["dest"] = b.rows[i].dest, o["mins"] = b.rows[i].mins;
     o["color"] = hex(lineColor(s, b.rows[i].line));
+    o["car"] = carAt(b.rows[i].car).id, o["key"] = b.rows[i].key;
   }
   JsonObject official = out["official"].to<JsonObject>();  // also of lines that don't run today
   for (int i = 0; i < s.count; i++) {
@@ -289,6 +331,69 @@ static void handlePreview() {
   paintBoard(b, s, sendBand);
   flushPacket();
   server.sendContent("");
+}
+
+// Everything the page needs to play the scene itself: a line of JSON, then pictures as runs (length, ink)
+static void putRun(int run, int ink) {
+  if (packed + 2 > sizeof packet) flushPacket();
+  packet[packed++] = run, packet[packed++] = ink;
+}
+template <class Pixel>
+static void sendPicture(int w, int h, Pixel at) {
+  int run = 0, ink = -1;
+  for (int i = 0; i < w * h; i++) {
+    const int k = at(i % w, i / w);
+    if (run && (k != ink || run == 255)) putRun(run, ink), run = 0;
+    ink = k, run++;
+  }
+  putRun(run, ink);
+}
+
+static void handleCar() {
+  const int i = carIndex(server.arg("id").c_str());
+  if (i < 0) return sendResult(404, "Unbekanntes Fahrzeug");
+  const Car& car = carAt(i);
+  const String line = server.arg("line");
+  const uint32_t seed = strtoul(server.arg("seed").c_str(), nullptr, 10);
+  const bool dark = server.arg("dark") == "1";
+  drawCar(car, line.c_str(), 0, false, seed, carImage);
+  const CarLayout l = carLayout(constrain(server.arg("rowH").toInt(), 20, 120), carImage.w, server.arg("left").toInt(), server.arg("right").toInt());
+  constexpr int STEP = 40;
+  JsonDocument out;
+  out["w"] = carImage.w, out["h"] = CAR_H, out["scale"] = l.scale, out["top"] = l.top, out["first"] = l.first;
+  out["tile"] = TILE_W, out["manW"] = MAN_W, out["manH"] = MAN_H, out["step"] = STEP;
+  JsonArray inks = out["inks"].to<JsonArray>();
+  for (int k = 0; k < INKS; k++) inks.add(hex(inkColor(car, k, seed, dark, server.arg("mono") == "1")));
+  JsonArray frames = out["frames"].to<JsonArray>();
+  for (uint32_t t = 0; server.hasArg("play") && t <= SCENE_MS; t += STEP) {
+    const Scene sc = sceneAt(t, l, carImage);
+    JsonArray f = frames.add<JsonArray>();
+    f.add(sc.x), f.add(sc.open + (sc.boarded ? DOOR_STEPS + 1 : 0)), f.add(sc.manX), f.add(sc.manFrame), f.add(sc.leaving ? 1 : 0);
+  }
+  String head;
+  serializeJson(out, head);
+  head += "\n";
+  out.clear();
+  server.sendHeader("Cache-Control", "no-store");
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "application/octet-stream", "");
+  server.sendContent(head);
+  packed = 0, gone = false;
+  static uint8_t track[CAR_H][TILE_W];
+  drawTrack(car, track);
+  sendPicture(TILE_W, CAR_H, [](int x, int y) { return int(track[y][x]); });
+  for (int f = 0; f < 3; f++) sendPicture(MAN_W, MAN_H, [f](int x, int y) { return int(manInk(manRow(f, y)[x])); });
+  for (int k = 0; k < (server.hasArg("play") ? 2 * (DOOR_STEPS + 1) : 1); k++) {
+    drawCar(car, line.c_str(), k % (DOOR_STEPS + 1), k > DOOR_STEPS, seed, carImage);
+    sendPicture(carImage.w, CAR_H, [](int x, int y) { return int(carImage.px[y][x]); });
+  }
+  flushPacket();
+  server.sendContent("");
+}
+
+static void handlePlay() {
+  stagePlay();
+  sendResult(200);
 }
 
 // --- device ---
@@ -326,6 +431,8 @@ void webBegin(Settings& s, void (*saved)()) {
   route("/api/settings", HTTP_GET, handleGetSettings);
   route("/api/settings", HTTP_POST, handlePostSettings);
   route("/api/preview", HTTP_POST, handlePreview);
+  route("/api/car", HTTP_GET, handleCar);
+  route("/api/play", HTTP_POST, handlePlay);
   route("/api/providers", HTTP_GET, handleProviders);
   route("/api/search", HTTP_GET, handleSearch);
   route("/api/lines", HTTP_GET, handleLines);

@@ -2,6 +2,7 @@
 #include <cstring>
 #include <string>
 #include "settings.h"
+#include "vehicles.h"
 
 void setUp() {}
 void tearDown() {}
@@ -71,13 +72,15 @@ void test_fullSettingsFit() {  // everything ticked at 4 stops survives saving a
     memset(st.name, 'n', sizeof st.name - 1);
     for (size_t i = 0; i < sizeof st.lines - 1; i++) st.lines[i] = i % 2 ? ',' : '1';
   }
-  for (Stop& st : s.stops) st.walk = MAX_WALK_MIN, st.color = COLOR_SET | 0xABCDEF;
+  for (Stop& st : s.stops) st.walk = MAX_WALK_MIN, st.color = COLOR_SET | 0xABCDEF, st.all = true, st.trackCount = MAX_TRACKS;
   memset(s.hide, 'h', sizeof s.hide - 1);
   memset(s.look.title, 't', sizeof s.look.title - 1);
   strcpy(s.look.design, "cvag-chemnitz");
   s.look.nightFrom = s.look.nightTo = 1439;
   s.look.colorCount = MAX_LINE_COLORS;
   for (int i = 0; i < MAX_LINE_COLORS; i++) snprintf(s.look.colors[i].line, LINE_LEN, "LINIE %05d", i), s.look.colors[i].color = COLOR_SET | i;
+  s.look.carCount = MAX_LINE_CARS;
+  for (int i = 0; i < MAX_LINE_CARS; i++) snprintf(s.look.cars[i].line, LINE_LEN, "WAGEN %05d", i), s.look.cars[i].car = carIndex("schwebebahn");
   static_assert(CORE_JSON_LEN <= 4000 && LOOK_JSON_LEN <= 4000, "limit of an NVS string");
   TEST_ASSERT_TRUE(coreToJson(s, buf, CORE_JSON_LEN) > 0);
   TEST_ASSERT_TRUE(lookToJson(s, buf, LOOK_JSON_LEN) > 0);
@@ -87,6 +90,45 @@ void test_fullSettingsFit() {  // everything ticked at 4 stops survives saving a
   TEST_ASSERT_EQUAL(MAX_LINE_COLORS, r.look.colorCount);
   TEST_ASSERT_EQUAL_STRING("LINIE 00031", r.look.colors[31].line);
   TEST_ASSERT_EQUAL_STRING(s.stops[3].lines, r.stops[3].lines);
+  TEST_ASSERT_EQUAL(MAX_TRACKS, r.stops[3].trackCount);
+  TEST_ASSERT_EQUAL(MAX_LINE_CARS, r.look.carCount);
+}
+void test_all_departures() {
+  Settings s{};
+  TEST_ASSERT_TRUE(settingsFromJson(R"({"stops":[{"lid":"a","all":true},{"lid":"b","lines":["3"],"all":["0000002a","ffffffff",7]},{"lid":"c","lines":["3"],"all":false},{"lid":"d","all":[]}]})", s));
+  TEST_ASSERT_TRUE(s.stops[0].all && !s.stops[0].trackCount && stopActive(s.stops[0]));
+  TEST_ASSERT_TRUE(s.stops[1].all);
+  TEST_ASSERT_EQUAL(2, s.stops[1].trackCount);
+  TEST_ASSERT_EQUAL_HEX32(0xffffffff, s.stops[1].tracks[1]);
+  TEST_ASSERT_EQUAL_STRING("3", s.stops[1].lines);  // the ticked lines wait for the way back
+  TEST_ASSERT_EQUAL_STRING("", wantedAt(s.stops[1]).lines);
+  TEST_ASSERT_EQUAL_STRING("3", wantedAt(s.stops[2]).lines);
+  TEST_ASSERT_FALSE(s.stops[3].all || stopActive(s.stops[3]));
+  settingsToJson(s, buf, sizeof buf);
+  Settings r{};
+  TEST_ASSERT_TRUE(settingsFromJson(buf, r));
+  for (int i = 0; i < 4; i++) TEST_ASSERT_TRUE(sameChoice(s.stops[i], r.stops[i]));
+  TEST_ASSERT_FALSE(sameChoice(s.stops[0], s.stops[1]));
+  strcpy(r.stops[1].lines, "5");
+  TEST_ASSERT_TRUE(sameChoice(s.stops[1], r.stops[1]));  // doesn't matter while everything is shown
+  r.stops[1].tracks[0]++;
+  TEST_ASSERT_FALSE(sameChoice(s.stops[1], r.stops[1]));
+}
+void test_animations() {  // on by default, also with settings from before
+  Look l;
+  TEST_ASSERT_TRUE(lookFromJson("{}", l));
+  TEST_ASSERT_TRUE(l.smooth && l.train && l.scroll && !l.carCount);
+  TEST_ASSERT_TRUE(lookFromJson(R"({"smooth":false,"train":false,"scroll":false,"cars":{"S2":"gt8n","3":"rakete","":"ice"}})", l));
+  TEST_ASSERT_FALSE(l.smooth || l.train || l.scroll);
+  TEST_ASSERT_EQUAL(1, l.carCount);
+  Settings s{};
+  s.look = l;
+  lookToJson(s, buf, sizeof buf);
+  Look r;
+  TEST_ASSERT_TRUE(lookFromJson(buf, r));
+  TEST_ASSERT_FALSE(r.smooth || r.train || r.scroll);
+  TEST_ASSERT_EQUAL_STRING("S2", r.cars[0].line);
+  TEST_ASSERT_EQUAL(carIndex("gt8n"), r.cars[0].car);
 }
 void test_direction() {  // also on the longest possible line name
   Settings r{};
@@ -263,5 +305,7 @@ int main() {
   RUN_TEST(test_not_an_object);
   RUN_TEST(test_buffer_too_small);
   RUN_TEST(test_night);
+  RUN_TEST(test_all_departures);
+  RUN_TEST(test_animations);
   return UNITY_END();
 }

@@ -13,6 +13,8 @@ struct BoardRow {
   char mins[12];  // "jetzt", "7", "14:35" from one hour on, "fällt aus"
   char mark[8];   // "+3"
   uint8_t stop, flags;
+  uint8_t car;   // see vehicles.h
+  uint32_t key;  // the same departure keeps it from one board to the next
 };
 struct Board {  // zeroed before filling, so two boards can be compared with memcmp
   char title[48];
@@ -25,9 +27,14 @@ struct Board {  // zeroed before filling, so two boards can be compared with mem
 
 constexpr int GO_WINDOW = 120;   // seconds in which "leave now" is shown
 constexpr int GONE_AFTER = 20;   // seconds a departure stays on the board after its time
+constexpr int CAR_LEAD = 8;      // the vehicle needs these seconds to come and go
+int goneAfter(const Settings& s);
 
 // deps must be sorted. Fills rows of the given page; returns how many departures could be shown in total.
 int fillRows(Board& b, const Departure* deps, int n, const Settings& s, Secs now, int page);
+int rowOf(const Board& b, uint32_t key);  // -1 = not on it
+bool takenAway(const Board& shown, const Board& next);  // the top departure has just left: time for its vehicle
+void dropFirst(Board& b);
 void shortenDest(char* dest, const char* stopName, const Settings& s);  // leaves out the own city and the chosen words
 void fillTitle(Board& b, const Settings& s, const LocalTime& now);  // own title, or the stop's name if there is only one
 

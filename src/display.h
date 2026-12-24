@@ -3,6 +3,7 @@
 #include <U8g2_for_TFT_eSPI.h>
 #include "board.h"
 #include "settings.h"
+#include "vehicles.h"
 
 // true = mounted with the USB port on the other side; flips display and touch together
 constexpr bool UPSIDE_DOWN = true;
@@ -26,13 +27,34 @@ struct Layout {  // where things ended up; the web page puts its handles there
 };
 // Paints the board in horizontal bands and hands each one to sink. Screen and web preview use the same painter.
 constexpr int BAND_H = 40;
-using BandSink = void (*)(TFT_eSprite& band, int y);
+using BandSink = void (*)(TFT_eSprite& band, int y, int h);
 void paintBoard(const Board& b, const Settings& s, BandSink sink);
 void drawBoard(const Board& b, const Settings& s);
+
+struct Motion {  // a moment on the way from one board to the next
+  const Board& from;
+  float t;     // 0..1
+  bool back;   // the list moves down (leafing back)
+  bool taken;  // the vehicle has already taken the first row
+};
+struct Region {  // what differs between two boards
+  bool head;
+  int first, last;  // rows; first > last = none
+};
+Region boardChanges(const Board& a, const Board& b, const Settings& s, bool taken);
+void drawMotion(const Board& b, const Settings& s, const Motion& m, const Region& r);
+void drawCarScene(const Board& b, const Settings& s, uint32_t ms);  // the vehicle in the first row
+void drawSnow(const Board& b, const Settings& s, int step);
+// Texts that are too long. Everything painted on the screen shows them where they are at that moment.
+bool scrollStep(const Board& b, uint32_t now, bool moving);  // true = some have moved; moving = rows of the last board are still around
+void drawScroll(const Board& b, const Settings& s, const Region* painted = nullptr);  // only those, without what is painted anyway
+void scrollReset();
+extern CarImage carImage;  // work space, only valid until the next vehicle is drawn
 Layout boardLayout(const Board& b, const Settings& s);
 int headerHeight(const Look& look);
 
-void setBacklight(int level);  // 0 = off, 1..BRIGHT_LEVELS
+void setBacklight(int level, bool smooth = false);  // 0 = off, 1..BRIGHT_LEVELS
+void backlightLoop();
 void drawInfo(const char* ip, const char* host, const char* ssid, int level, bool hasPassword);
 void drawBrightness(int level);  // redraws only the level indicator
 enum class InfoHit { NONE, WIFI, DIMMER, BRIGHTER, PASSWORD };

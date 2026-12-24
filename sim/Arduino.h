@@ -23,6 +23,7 @@ struct String : std::string {
   explicit String(int n) : std::string(std::to_string(n)) {}
   void toLowerCase() { for (char& c : *this) c = char(tolower(static_cast<unsigned char>(c))); }
   bool isEmpty() const { return empty(); }
+  long toInt() const { return atol(c_str()); }
   bool startsWith(const char* p) const { return rfind(p, 0) == 0; }
   bool concat(const char* s) { return append(s), true; }
   bool concat(const char* s, size_t n) { return append(s, n), true; }
@@ -48,6 +49,7 @@ extern SimSerial Serial;
 
 struct SimEsp {
   uint32_t getFreeHeap() { return 0; }
+  uint32_t getMinFreeHeap() { return 0; }
   [[noreturn]] void restart();
 };
 extern SimEsp ESP;

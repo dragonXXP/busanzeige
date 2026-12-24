@@ -2,8 +2,15 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include "vehicles.h"
 
-static void fillRow(BoardRow& r, const Departure& d, int walk, Secs now) {
+int goneAfter(const Settings& s) { return s.look.train ? GONE_AFTER - CAR_LEAD : GONE_AFTER; }
+
+static void fillRow(BoardRow& r, const Departure& d, const Settings& s, int walk, Secs now) {
+  char when[24];
+  snprintf(when, sizeof when, "%d|%ld", d.stop, long(d.plan));
+  r.key = hashText(d.dest, hashText(d.line, hashText(when)));
+  r.car = carFor(s, d.line, d.kind, d.op);
   const Secs left = effective(d) - now;
   copyStr(r.line, d.line, sizeof r.line);
   copyStr(r.dest, d.dest, sizeof r.dest);
@@ -33,7 +40,7 @@ static void fillRow(BoardRow& r, const Departure& d, int walk, Secs now) {
 static int walkTo(const Departure& d, const Settings& s) { return d.stop < s.count ? s.stops[d.stop].walk : 0; }
 static bool isMissed(const Departure& d, const Settings& s, Secs now) {
   const Secs left = effective(d) - now;
-  return left >= -GONE_AFTER && walkTo(d, s) && left < walkTo(d, s) * 60;
+  return left >= -goneAfter(s) && walkTo(d, s) && left < walkTo(d, s) * 60;
 }
 
 int fillRows(Board& b, const Departure* deps, int n, const Settings& s, Secs now, int page) {
@@ -46,14 +53,38 @@ int fillRows(Board& b, const Departure* deps, int n, const Settings& s, Secs now
   for (int i = 0; i < n; i++) {
     const Departure& d = deps[i];
     const Secs left = effective(d) - now;
-    if (left < -GONE_AFTER) continue;
+    if (left < -goneAfter(s)) continue;
     if (isMissed(d, s, now) && hidden-- > 0) continue;
     if (total++ < skip || b.n >= rows) continue;
     BoardRow& r = b.rows[b.n++];
     memset(&r, 0, sizeof r);
-    fillRow(r, d, walkTo(d, s), now);
+    fillRow(r, d, s, walkTo(d, s), now);
+    for (int k = 0; k < b.n - 1; k++)
+      if (b.rows[k].key == r.key) r.key++, k = -1;  // the same trip twice
   }
   return total;
+}
+
+int rowOf(const Board& b, uint32_t key) {
+  for (int i = 0; i < b.n; i++)
+    if (b.rows[i].key == key) return i;
+  return -1;
+}
+
+bool takenAway(const Board& a, const Board& b) {
+  if (a.page || b.page || !a.n || rowOf(b, a.rows[0].key) >= 0) return false;
+  const BoardRow& r = a.rows[0];
+  if (r.flags & ROW_CANCELLED) return false;
+  int gone = 0;
+  for (int i = 0; i < a.n; i++) gone += rowOf(b, a.rows[i].key) < 0;
+  return (gone <= 2 || gone < a.n) && (!strcmp(r.mins, "jetzt") || r.flags & (ROW_GO | ROW_MISSED));  // else the timetable changed
+}
+
+void dropFirst(Board& b) {
+  if (!b.n) return;
+  b.n--;
+  memmove(b.rows, b.rows + 1, b.n * sizeof b.rows[0]);
+  memset(b.rows + b.n, 0, sizeof b.rows[0]);
 }
 
 void shortenDest(char* dest, const char* stopName, const Settings& s) {
@@ -72,7 +103,7 @@ void fillTitle(Board& b, const Settings& s, const LocalTime& t) {
   const Stop* only = nullptr;
   int active = 0;
   for (int i = 0; i < s.count; i++)
-    if (*s.stops[i].lines) only = &s.stops[i], active++;
+    if (stopActive(s.stops[i])) only = &s.stops[i], active++;
   if (*s.look.title) {
     copyStr(b.title, s.look.title, sizeof b.title);
   } else if (active == 1) {
