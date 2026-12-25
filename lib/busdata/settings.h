@@ -53,7 +53,7 @@ struct Look {
   bool badges = true;         // line numbers on colored badges
   bool showMissed = false;    // false = hide what can't be reached on foot any more, true = grey it out
   bool shortCity = true;      // at "Erfurt, Anger" the destination "Erfurt, Messe" is just "Messe"
-  bool festive = true;        // snow in the title bar on Dec 24-26
+  bool festive = true;        // snow in the title bar on Dec 24-26 and other surprises
   bool smooth = true;         // rows, pages and minutes glide instead of jumping
   bool train = true;          // a little vehicle takes the top departure away
   bool scroll = true;         // long texts keep their size and glide back and forth; false = smaller, then cut

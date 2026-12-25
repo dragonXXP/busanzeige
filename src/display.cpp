@@ -52,6 +52,8 @@ void displayBegin() {
   band.createSprite(W, BAND_H);
 }
 
+void* workMemory() { return band.getPointer(); }
+
 void textAt(TFT_eSPI& g, int x, int y, const uint8_t* font, uint16_t fg, const char* s, bool right) {
   u8f.begin(g);
   u8f.setFont(font);
@@ -372,6 +374,7 @@ static void paintMoving(const Board& b, const Settings& s, const Theme& t, const
   fade = 256;
 }
 
+static void (*over)() = nullptr;
 static void paint(const Board& b, const Settings& s, BandSink sink, const Motion* mo, int from, int to) {
   const Theme& t = themeFor(s);
   const Palette& p = b.dark ? t.dark : t.light;
@@ -391,6 +394,7 @@ static void paint(const Board& b, const Settings& s, BandSink sink, const Motion
     if (!b.n) paintEmpty(b, p, m);
     if (m.headH) paintHead(b, s.look, p, mo ? &mo->from : nullptr, mo ? mo->t : 1);
     paintFrame(s, p, m);
+    if (over) over();
     sink(band, bandY, min(BAND_H, to - bandY));
   }
   u8f.begin(tft);
@@ -401,6 +405,34 @@ static void toScreen(TFT_eSprite& g, int y, int h) { g.pushSprite(0, y, 0, 0, W,
 void paintBoard(const Board& b, const Settings& s, BandSink sink) { live = false, paint(b, s, sink, nullptr, 0, H); }
 static void repaint(const Board& b, const Settings& s, const Motion* mo, int from, int to) { live = true, paint(b, s, toScreen, mo, from, to); }
 void drawBoard(const Board& b, const Settings& s) { repaint(b, s, nullptr, 0, H); }
+
+static bool led = false;  // everything painted over the board stays amber there
+void drawBands(const Board* b, const Settings& s, uint8_t bands, void (*extra)()) {
+  over = extra;
+  led = !themeFor(s).lines;
+  for (int i = 0; i < H / BAND_H; i++) {
+    if (!(bands >> i & 1)) continue;
+    if (b) {
+      repaint(*b, s, nullptr, i * BAND_H, (i + 1) * BAND_H);
+    } else {
+      bandY = i * BAND_H;
+      over();
+      toScreen(band, bandY, BAND_H);
+    }
+  }
+  over = nullptr;
+  u8f.begin(tft);
+}
+void paintBox(int x, int y, int w, int h, uint32_t c, int alpha) {
+  if (alpha <= 0 || outside(y, h)) return;
+  if (led) c = amber(c);
+  if (alpha >= 256) return box(x, y, w, h, c);
+  const int x0 = max(x, 0), x1 = min(x + w, W), y0 = max(y, bandY), y1 = min(y + h, bandY + BAND_H);
+  const uint16_t top = rgb565(c);
+  for (int row = y0; row < y1; row++)
+    for (int at = x0; at < x1; at++) band.drawPixel(at, row - bandY, mix565(top, band.readPixel(at, row - bandY), alpha / 8));
+}
+void paintText(int cx, int y, const char* text, uint32_t c) { write(cx - widthOf(BOLD[5], text) / 2, y, BOLD[5], led ? amber(c) : c, text); }
 
 Region boardChanges(const Board& a, const Board& b, const Settings& s, int taken) {
   Region r = {strcmp(a.title, b.title) || strcmp(a.clock, b.clock) || a.status != b.status, MAX_ROWS, -1};
@@ -455,7 +487,7 @@ void drawScroll(const Board& b, const Settings& s, const Region* painted) {
   u8f.begin(tft);
 }
 
-void drawCarScene(const Board& b, const Settings& s, int at, uint32_t ms) {
+void drawCarScene(const Board& b, const Settings& s, int at, uint32_t ms, Guest guest) {
   const Theme& t = themeFor(s);
   const Palette& p = b.dark ? t.dark : t.light;
   const Metrics m = measure(b, s.look);
@@ -466,9 +498,9 @@ void drawCarScene(const Board& b, const Settings& s, int at, uint32_t ms) {
   drawCar(car, r.line, 0, false, r.key, carImage);
   const CarLayout l = carLayout(m.rowH, carImage.w, m.xDest - 4, X_MIN_R - widthOf(BOLD[m.minSize], r.mins));
   const Scene sc = sceneAt(ms, l, carImage);
-  drawCar(car, r.line, sc.open, sc.boarded, r.key, carImage);
+  drawCar(car, r.line, sc.open, sc.boarded, r.key, carImage, guest);
   uint32_t colors[INKS];
-  for (int i = 0; i < INKS; i++) colors[i] = inkColor(car, i, r.key, dark, mono);
+  for (int i = 0; i < INKS; i++) colors[i] = inkColor(car, i, r.key, dark, mono, guest);
   uint8_t track[CAR_H][TILE_W];
   drawTrack(car, track);
   const int y0 = m.rowY + at * m.rowH;
@@ -498,7 +530,7 @@ void drawCarScene(const Board& b, const Settings& s, int at, uint32_t ms) {
     }
     for (int row = 0; sc.manFrame >= 0 && row < MAN_H; row++)
       for (int c = 0; c < MAN_W; c++)
-        if (const uint8_t k = manInk(manRow(sc.manFrame, row)[c])) box(sc.manX + c * l.scale, rowY(CAR_H - 1 - MAN_H + row), l.scale, l.scale, colors[k]);
+        if (const uint8_t k = manInk(manRow(sc.manFrame, row, guest)[c], guest)) box(sc.manX + c * l.scale, rowY(CAR_H - 1 - MAN_H + row), l.scale, l.scale, colors[k]);
     toScreen(band, bandY, min(BAND_H, y0 + m.rowH - bandY));
   }
   u8f.begin(tft);

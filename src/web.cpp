@@ -138,8 +138,9 @@ static void handlePassword() {
 
 // --- settings ---
 static void handleGetSettings() {
-  static char buf[SETTINGS_JSON_LEN];
-  settingsToJson(*live, buf, sizeof buf);
+  static_assert(SETTINGS_JSON_LEN <= WORK_BYTES, "");
+  char* const buf = static_cast<char*>(workMemory());
+  settingsToJson(*live, buf, SETTINGS_JSON_LEN);
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", buf);
 }
@@ -223,7 +224,8 @@ static void handleSearch() {
 
 static void handleLines() {
   constexpr int MAX = 100;  // Essen Hauptbahnhof has about 50
-  static LineInfo lines[MAX];
+  static_assert(MAX * sizeof(LineInfo) <= WORK_BYTES, "");
+  LineInfo* const lines = static_cast<LineInfo*>(workMemory());
   String lid = server.arg("lid");
   if (lid.isEmpty()) return server.send(400, "application/json", "[]");
   const Provider& p = requestProvider();

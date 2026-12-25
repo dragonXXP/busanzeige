@@ -334,7 +334,7 @@ struct Painter {
     for (int i = 0; i < 2; i++) dot(x - 1 + i, 1, METAL), dot(x + 1 + i, 2, METAL);
     fill(x - 3, CAR_ROOF, 8, 1, METAL);
   }
-  void door(int at, int open, bool boarded) {  // two leaves of three pixels that slide outwards
+  void door(int at, int open, bool boarded, Guest guest) {  // two leaves of three pixels that slide outwards
     const int top = CAR_ROOF + 2;
     if (open) {
       fill(at, top, 6, 8, INSIDE);
@@ -342,7 +342,7 @@ struct Painter {
       if (boarded)
         for (int r = 0; r < 7; r++)
           for (int c = 0; c < MAN_W; c++)
-            if (manInk(manRow(2, r)[c]) != CLEAR) dot(at + 1 + c, top + 1 + r, manInk(manRow(2, r)[c]));
+            if (const Ink k = manInk(manRow(2, r, guest)[c], guest)) dot(at + 1 + c, top + 1 + r, k);
     }
     for (int side = 0; side < 2; side++) {
       const int lx = at + side * 3 + (side ? open : -open);
@@ -354,7 +354,7 @@ struct Painter {
 };
 }  // namespace
 
-void drawCar(const Car& car, const char* line, int open, bool boarded, uint32_t seed, CarImage& out) {
+void drawCar(const Car& car, const char* line, int open, bool boarded, uint32_t seed, CarImage& out, Guest guest) {
   memset(&out, 0, sizeof out);
   Painter p(out, seed);
   const bool hanging = *car.plan == 'S';
@@ -416,7 +416,7 @@ void drawCar(const Car& car, const char* line, int open, bool boarded, uint32_t 
   out.door = p.doorCount ? p.doors[0] : 0;
   for (int i = 0; i < p.doorCount; i++)
     if (std::abs(p.doors[i] - middle * 6 / 10) < std::abs(out.door - middle * 6 / 10)) out.door = p.doors[i];
-  for (int i = 0; i < p.doorCount; i++) p.door(p.doors[i], open, boarded && p.doors[i] == out.door);
+  for (int i = 0; i < p.doorCount; i++) p.door(p.doors[i], open, boarded && p.doors[i] == out.door, guest);
 }
 
 void drawTrack(const Car& car, uint8_t out[CAR_H][TILE_W]) {
@@ -429,15 +429,17 @@ void drawTrack(const Car& car, uint8_t out[CAR_H][TILE_W]) {
   }
 }
 
-const char* manRow(int frame, int row) {
-  static const char* const MAN[3][MAN_H] = {{" hh  ", " ss  ", " ccc ", "c cc ", "  cc ", "  pp ", " p  p", "p    "},
-                                            {" hh  ", " ss  ", "  cc ", " ccc ", "  cc ", "  pp ", "  pp ", "  p  "},
-                                            {" hh  ", " hh  ", "cccc ", "cccc ", " cc  ", " pp  ", " pp  ", " pp  "}};
-  return MAN[frame < 0 || frame > 2 ? 0 : frame][row < 0 || row >= MAN_H ? 0 : row];
+const char* manRow(int frame, int row, Guest guest) { return guestRows(guest, frame)[row < 0 || row >= MAN_H ? 0 : row]; }
+Ink manInk(char c, Guest guest) {
+  const Ink k = c == 'h' ? HAIR : c == 's' ? SKIN : c == 'c' ? SHIRT : c == 'p' ? TROUSERS : CLEAR;
+  return k && guest ? Ink(k - SKIN + GUEST_SKIN) : k;
 }
-Ink manInk(char c) { return c == 'h' ? HAIR : c == 's' ? SKIN : c == 'c' ? SHIRT : c == 'p' ? TROUSERS : CLEAR; }
 
-uint32_t inkColor(const Car& car, uint8_t ink, uint32_t seed, bool dark, bool mono) {
+uint32_t amber(uint32_t c) {
+  const int luma = ((c >> 16 & 255) * 299 + (c >> 8 & 255) * 587 + (c & 255) * 114) / 1000, k = 24 + luma * 231 / 255;
+  return uint32_t(k) << 16 | uint32_t(176 * k / 255) << 8;
+}
+uint32_t inkColor(const Car& car, uint8_t ink, uint32_t seed, bool dark, bool mono, Guest guest) {
   static const uint32_t SHIRTS[] = {0x2F80ED, 0xE5484D, 0x2E9E5B, 0xA05BD6, 0xF08A24, 0x12A5A5};
   static const uint32_t HAIRS[] = {0x2B1B12, 0x6B4226, 0xC58B3A, 0x3A3F45};
   uint32_t c = 0;
@@ -466,9 +468,8 @@ uint32_t inkColor(const Car& car, uint8_t ink, uint32_t seed, bool dark, bool mo
     case WATER: c = 0x3E8FC4; break;
     case FOAM: c = 0xCFE8F5; break;
   }
-  if (!mono) return c;
-  const int luma = ((c >> 16 & 255) * 299 + (c >> 8 & 255) * 587 + (c & 255) * 114) / 1000, k = 24 + luma * 231 / 255;  // shades of amber
-  return uint32_t(255 * k / 255) << 16 | uint32_t(176 * k / 255) << 8;
+  if (ink >= GUEST_SKIN) c = guestColor(guest, "shcp"[ink - GUEST_SKIN]);
+  return mono ? amber(c) : c;
 }
 
 // --- movement ---

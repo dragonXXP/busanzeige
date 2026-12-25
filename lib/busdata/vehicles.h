@@ -2,6 +2,7 @@
 #include <cstdint>
 #include "departures.h"
 #include "settings.h"
+#include "surprise.h"
 
 // The little pixel vehicles that take the top departure away. Liveries drawn after photos of the real ones.
 struct Car {
@@ -27,19 +28,20 @@ constexpr int CAR_ROOF = 3;             // rows that may be left out when space 
 constexpr int DOOR_STEPS = 3;
 enum Ink : uint8_t {
   CLEAR, ROOF, BODY, SKIRT, BAND, FRONT, SHINE, GLASS, DOOR, DOOR_GLASS, INSIDE, UNDER, METAL, JOINT, LIGHT, TAIL, SIGN, SIGN_TEXT,
-  SKIN, HAIR, SHIRT, TROUSERS, WATER, FOAM, INKS
+  SKIN, HAIR, SHIRT, TROUSERS, WATER, FOAM, GUEST_SKIN, GUEST_HAIR, GUEST_SHIRT, GUEST_TROUSERS, INKS  // those on the seats are ordinary people
 };
 struct CarImage {
   int w, door;  // door = left edge of the opening the passenger takes
   uint8_t px[CAR_H][CAR_W];
 };
-void drawCar(const Car& car, const char* line, int open, bool boarded, uint32_t seed, CarImage& out);
+void drawCar(const Car& car, const char* line, int open, bool boarded, uint32_t seed, CarImage& out, Guest guest = PERSON);
 constexpr int TILE_W = 8;
 void drawTrack(const Car& car, uint8_t out[CAR_H][TILE_W]);  // rail, road, water or the beam of a suspended railway; repeats
 constexpr int MAN_W = 5, MAN_H = 8;
-const char* manRow(int frame, int row);  // 0, 1 = running to the left, 2 = seen from behind; ' ' = clear
-Ink manInk(char c);
-uint32_t inkColor(const Car& car, uint8_t ink, uint32_t seed, bool dark, bool mono);  // mono = the LED design
+const char* manRow(int frame, int row, Guest guest = PERSON);  // 0, 1 = running to the left, 2 = seen from behind; ' ' = clear
+Ink manInk(char c, Guest guest = PERSON);
+uint32_t inkColor(const Car& car, uint8_t ink, uint32_t seed, bool dark, bool mono, Guest guest = PERSON);  // mono = the LED design
+uint32_t amber(uint32_t c);  // the same brightness in the color of an LED panel
 
 // --- movement ---
 struct Scene {

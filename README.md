@@ -49,7 +49,7 @@ Die Vorschau malt die Anzeige selbst, mit denselben Daten und demselben Code wie
 - **Nachtmodus:** Zeitraum und Helligkeit wählbar, auch ganz aus.
 - **Ziele kürzen:** Die eigene Stadt fällt weg, aus „Erfurt, Messe“ wird „Messe“. Weitere Wörter sind möglich.
 - **Sichern:** Einstellungen als Datei herunterladen und wieder laden.
-- Vom 24. bis 26. Dezember liegt Schnee auf der Titelzeile. Abschaltbar.
+- Vom 24. bis 26. Dezember liegt Schnee auf der Titelzeile. Und dann sind da noch ein paar Überraschungen, die hier nicht verraten werden. Alles mit einem Schalter abschaltbar.
 
 ### Animationen
 
@@ -121,6 +121,7 @@ pio device monitor
 | `src/fetcher.cpp`, `src/net.cpp` | Abfragen in einem eigenen Task, eine dauerhafte TLS-Verbindung |
 | `src/display.cpp` | malt die Anzeige in Streifen, für Bildschirm und Web-Vorschau |
 | `src/stage.cpp` | die Übergänge von einer Anzeige zur nächsten, auch das Fahrzeug |
+| `lib/busdata/surprise.cpp`, `src/show.cpp` | die Überraschungen: wann und wie. Wer sich überraschen lassen will, liest dort nicht nach |
 | `lib/busdata/vehicles.cpp` | die Fahrzeuge: wer welche Linie fährt, Baupläne und Farben |
 | `src/web.cpp`, `src/web_page.h` | Webserver und Seiten |
 | `sim/` | Ersatz für die Hardware auf dem Rechner |

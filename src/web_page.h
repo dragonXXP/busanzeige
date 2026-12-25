@@ -159,7 +159,7 @@ dialog::backdrop{background:#0005}
   <label class="row"><span>Spaltenüberschriften</span><input type="checkbox" class="sw" id="cols"></label>
   <label class="row"><span>Farbige Liniennummern</span><input type="checkbox" class="sw" id="badges"></label>
   <label class="row"><span>Verpasste Abfahrten grau zeigen<br><span class="note">Sonst verschwinden sie, sobald der Fußweg zu lang ist.</span></span><input type="checkbox" class="sw" id="showMissed"></label>
-  <label class="row"><span>Schnee vom 24. bis 26. Dezember</span><input type="checkbox" class="sw" id="festive"></label>
+  <label class="row"><span>Überraschungen<br><span class="note">Schnee zu Weihnachten und manches, das hier nicht verraten wird.</span></span><input type="checkbox" class="sw" id="festive"></label>
   <div id="own" hidden><button class="link" id="ownBtn">Alle eigenen Linienfarben zurücksetzen</button></div>
 </section>
 

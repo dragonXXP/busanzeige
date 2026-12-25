@@ -1,11 +1,13 @@
 #include "stage.h"
 #include <Arduino.h>
 #include <cstring>
+#include <ctime>
 #include "display.h"
+#include "show.h"
 
 constexpr uint32_t ROW_MS = 420, STEP_MS = 70, FRAME_MS = 20, SNOW_MS = 100;
 
-enum class Move { NONE, CAR, GLIDE };
+enum class Move { NONE, CAR, GLIDE, SLEIGH, NEW_YEAR };
 static Move move = Move::NONE;
 static Board shown, from;  // what the screen shows (or will, at the end of the movement); where it started
 static Region region;
@@ -15,6 +17,9 @@ static int taken = -1;      // the row of `shown` that it took along, -1 = none
 static uint32_t fetched[8];  // these had their vehicle: should the forecast bring them back, they go without
 static bool asleep = false;  // the screen is off
 static bool trial = false, wish = false;  // somebody wants to see the vehicle now
+static bool secret = false;  // somebody found the secret sign
+static Guest guest = PERSON;
+static uint32_t countdown = 0;
 static uint32_t started = 0, painted = 0, length = 0, frames = 0, busyMs = 0;
 static int frameMs = 0;
 
@@ -65,32 +70,59 @@ static bool hadItsCar(uint32_t key) {
   return false;
 }
 
-static void sendCar(int row) {
+static void sendCar(int row, const Settings& s) {
   carRow = row;
+  guest = s.look.festive ? guestFor(shown.rows[row].key, berlinLocal(time(nullptr))) : PERSON;
   start(Move::CAR, SCENE_MS);
+}
+
+static void startShow(Show show, const LocalTime& t) {
+  countdown = secondsToMidnight(t) * 1000;
+  if (show == Show::SLEIGH) start(Move::SLEIGH, SLEIGH_MS);
+  else start(Move::NEW_YEAR, countdown + FIREWORKS_MS);
+}
+
+// true = one begins; each only once
+static bool isShowTime(const Settings& s, Secs now) {
+  static long last = 0;
+  const LocalTime t = berlinLocal(now);
+  const Show show = s.look.festive ? showAt(t) : Show::NONE;
+  const long hour = long((now + 10) / 3600);  // the last ten seconds of a year belong to midnight
+  if (show == Show::NONE || hour == last) return false;
+  last = hour;
+  startShow(show, t);
+  return true;
 }
 
 void stageShow(const Board& next, const Settings& s, const Upcoming& up, bool repaint, bool still) {
   asleep = still;
   if (repaint) stageStop();
-  else if (stageBusy() || (taken < 0 && !memcmp(&next, &shown, sizeof next))) return;
+  else if (stageBusy()) return;
+  else if (taken < 0 && !memcmp(&next, &shown, sizeof next)) return void(!still && isShowTime(s, up.now));
+  if (!repaint && !still && taken < 0 && isShowTime(s, up.now)) return;
   if (!repaint && !still && s.look.train)
     for (int row = -1; (row = leavingRow(shown, next, up, s, row + 1)) >= 0;) {
       if (row == taken || hadItsCar(shown.rows[row].key)) continue;
       if (taken >= 0) return moveUp(s);  // the next one gets its vehicle after that
       static uint8_t at = 0;
       fetched[at++ % 8] = shown.rows[row].key;
-      return sendCar(row);
+      return sendCar(row, s);
     }
   change(next, s, s.look.smooth && !repaint && !still);
 }
 
 void stagePlay() { wish = true; }
+void stageSurprise() { secret = true; }
 
 static void drawFrame(const Settings& s, uint32_t now, uint32_t t) {
+  if (move == Move::NEW_YEAR) return drawNewYear(s, t, countdown, newYear(berlinLocal(time(nullptr))), shown.n ? shown.rows[0].car : 0, shown.n ? shown.rows[0].line : "");
+  if (move == Move::SLEIGH) {
+    if (t > 5600) copyStr(shown.title, "Frohe Weihnachten!", sizeof shown.title);  // left behind; the real title comes back by itself
+    return drawSleigh(shown, s, t);
+  }
   const Region car = {false, carRow, carRow};
   if (scrollStep(shown, now, true)) drawScroll(shown, s, move == Move::CAR ? &car : &region);  // the other rows don't wait
-  if (move == Move::CAR) return drawCarScene(shown, s, carRow, t);
+  if (move == Move::CAR) return drawCarScene(shown, s, carRow, t, guest);
   const float x = float(t) / length, e = x < 0.5f ? 4 * x * x * x : 1 - 4 * (1 - x) * (1 - x) * (1 - x);  // gently in and out
   drawMotion(shown, s, Motion{from, t >= length ? 1.f : e, shown.page < from.page, empty}, region);
 }
@@ -98,11 +130,19 @@ static void drawFrame(const Settings& s, uint32_t now, uint32_t t) {
 bool stageLoop(const Settings& s) {
   const uint32_t now = millis();
   if (move == Move::NONE) {
-    if (asleep || !shown.n) return false;
+    if (asleep) return secret = false;
+    if (secret && taken < 0) {
+      const LocalTime t = berlinLocal(time(nullptr));
+      secret = false;
+      if (!s.look.festive || !*shown.title) return false;  // or no board on the screen
+      startShow(showFor(t), t);
+      return false;
+    }
+    if (!shown.n) return false;
     if (scrollStep(shown, now, false)) drawScroll(shown, s);
     if (wish && taken < 0) {
       wish = false, trial = true;
-      sendCar(0);
+      sendCar(0, s);
       return false;
     }
     static uint32_t flakes = 0;
@@ -119,6 +159,7 @@ bool stageLoop(const Settings& s) {
   Serial.printf("animation: %u frames, %d ms each\n", unsigned(frames), frameMs);
   const Move done = move;
   move = Move::NONE;
+  if (done == Move::NEW_YEAR) drawBoard(shown, s);
   if (done == Move::CAR) taken = carRow;
   if (!trial) return true;
   trial = false;

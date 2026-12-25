@@ -182,6 +182,16 @@ static void boardTapped(int y) {
   pageStart = millis();
 }
 
+// Somebody taps the clock four times: that is no accident.
+static bool secretSign(int x, int y) {
+  static uint32_t last = 0;
+  static int taps = 0;
+  if (x < 240 || y >= 35) return taps = 0, false;
+  taps = millis() - last < 1500 ? taps + 1 : 1;
+  last = millis();
+  return taps == 4 && !(taps = 0);
+}
+
 static void infoTapped(int x, int y) {
   static uint32_t passwordTap = 0;
   const InfoHit hit = infoHit(x, y, authEnabled());
@@ -230,7 +240,9 @@ void loop() {
     if (state == State::INFO) infoStart = millis() - INFO_MS - 1;
   }
 
-  const bool tapped = touchGet(x, y);
+  bool tapped = touchGet(x, y);
+  const bool found = tapped && secretSign(x, y);
+  if (found) state = State::BOARD, repaint = true, tapped = false;
   if (state == State::BOARD) {
     if (tapped) boardTapped(y);
     static uint32_t lastTick = 0;
@@ -246,5 +258,6 @@ void loop() {
       repaint = true;
     }
   }
+  if (found) stageSurprise();  // after the board is back
   fetcherPause(stageBusy());
 }

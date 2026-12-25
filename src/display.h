@@ -27,6 +27,9 @@ struct Layout {  // where things ended up; the web page puts its handles there
 };
 // Paints the board in horizontal bands and hands each one to sink. Screen and web preview use the same painter.
 constexpr int BAND_H = 40;
+// Memory is short, so the drawing buffer helps out: ours until something is painted. Only for the main loop.
+constexpr size_t WORK_BYTES = 320 * BAND_H * 2;
+void* workMemory();
 using BandSink = void (*)(TFT_eSprite& band, int y, int h);
 void paintBoard(const Board& b, const Settings& s, BandSink sink);
 void drawBoard(const Board& b, const Settings& s);
@@ -43,12 +46,16 @@ struct Region {  // what differs between two boards
 };
 Region boardChanges(const Board& a, const Board& b, const Settings& s, int taken);
 void drawMotion(const Board& b, const Settings& s, const Motion& m, const Region& r);
-void drawCarScene(const Board& b, const Settings& s, int row, uint32_t ms);  // the vehicle stops in that row
+void drawCarScene(const Board& b, const Settings& s, int row, uint32_t ms, Guest guest);  // the vehicle stops in that row
 void drawSnow(const Board& b, const Settings& s, int step);
 // Texts that are too long. Everything painted on the screen shows them where they are at that moment.
 bool scrollStep(const Board& b, uint32_t now, bool moving);  // true = some have moved; moving = rows of the last board are still around
 void drawScroll(const Board& b, const Settings& s, const Region* painted = nullptr);  // only those, without what is painted anyway
 void scrollReset();
+// For src/show.cpp: paints the marked bands of the screen (bit 0 = the top one), the board first (nullptr = none), then over it.
+void drawBands(const Board* b, const Settings& s, uint8_t bands, void (*over)());
+void paintBox(int x, int y, int w, int h, uint32_t c, int alpha = 256);
+void paintText(int cx, int y, const char* text, uint32_t c);  // large, centered
 extern CarImage carImage;  // work space, only valid until the next vehicle is drawn
 Layout boardLayout(const Board& b, const Settings& s);
 int headerHeight(const Look& look);
