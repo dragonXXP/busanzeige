@@ -1,5 +1,6 @@
 #include "display.h"
 #include <cstring>
+#include "dotfont.h"
 #include "ota.h"  // FW_VERSION
 #include "qrcodegen.h"
 #include "scroll.h"
@@ -9,6 +10,7 @@ TFT_eSPI tft;
 U8g2_for_TFT_eSPI u8f;
 UiColors ui;
 static TFT_eSprite band(&tft);
+static bool swapped = false;  // the buffer keeps the two bytes of a pixel the other way round
 
 static const uint8_t* const BOLD[] = {u8g2_font_helvB08_tf, u8g2_font_helvB10_tf, u8g2_font_helvB12_tf,
                                       u8g2_font_helvB14_tf, u8g2_font_helvB18_tf, u8g2_font_helvB24_tf};
@@ -35,7 +37,8 @@ void displayTheme(const Settings& s, bool dark) {
   const Theme& t = themeFor(s);
   const Palette& p = dark ? t.dark : t.light;
   const uint32_t luma = textOn(p.row1) ? 0 : 1;  // light background?
-  ui = {rgb565(p.head), rgb565(p.headText), rgb565(p.row1), rgb565(p.row2), rgb565(luma ? p.cols : 0x2A2F34), rgb565(p.text), rgb565(p.muted),
+  const bool gray = accentOf(t) != t.light.head;  // a black or white title bar makes no buttons
+  ui = {rgb565(gray ? t.badge : p.head), rgb565(!gray ? p.headText : t.lines ? textOn(t.badge) : p.text), rgb565(p.row1), rgb565(p.row2), rgb565(luma ? p.cols : 0x2A2F34), rgb565(p.text), rgb565(p.muted),
         rgb565(luma ? 0xFFFFFF : 0x2A2F34)};
 }
 
@@ -50,6 +53,8 @@ void displayBegin() {
   ledcAttachPin(TFT_BL, 0);
   band.setColorDepth(16);
   band.createSprite(W, BAND_H);
+  band.drawPixel(0, 0, 0x00FF);
+  swapped = *static_cast<const uint16_t*>(band.getPointer()) != 0x00FF;
 }
 
 void* workMemory() { return band.getPointer(); }
@@ -64,25 +69,50 @@ void textAt(TFT_eSPI& g, int x, int y, const uint8_t* font, uint16_t fg, const c
   u8f.print(s);
 }
 
-static int widthOf(const uint8_t* font, const char* s) {
-  u8f.setFont(font);
+// What a text is written with: printed letters, or dots as on the LED boards
+struct Face {
+  const uint8_t* font;  // nullptr = dots
+  uint8_t size;         // which of BOLD or REGULAR; with dots: pixels per dot
+  bool bold, tall;
+  Face(const uint8_t* f = nullptr) : font(f), size(0), bold(false), tall(false) {}
+};
+static Face printed(int size, bool bold) {
+  Face f((bold ? BOLD : REGULAR)[size]);
+  f.size = size, f.bold = bold;
+  return f;
+}
+static Face dots(int size, bool bold = false, bool tall = false) {
+  Face f;
+  f.size = size, f.bold = bold, f.tall = tall;
+  return f;
+}
+static Face smaller(Face f) {
+  if (f.font) return printed(max(f.size - 1, 0), f.bold);
+  if (f.bold) f.bold = false;
+  else if (f.tall) f.tall = false;
+  else f.size = max(f.size - 1, 1);
+  return f;
+}
+
+static int widthOf(const Face& f, const char* s) {
+  if (!f.font) return dotWidth(s, f.bold) * f.size;
+  u8f.setFont(f.font);
   return u8f.getUTF8Width(s);
 }
 
 // cut UTF-8 text until it fits maxW pixels; dots show that something is missing
-static void fitText(const uint8_t* font, char* s, int maxW, bool dots = false) {
+static void fitText(const Face& f, char* s, int maxW, bool more = false) {
   const size_t size = strlen(s) + 1;
-  u8f.setFont(font);
-  if (u8f.getUTF8Width(s) <= maxW) return;
-  const int room = maxW - (dots ? u8f.getUTF8Width("...") : 0);
+  if (widthOf(f, s) <= maxW) return;
+  const int room = maxW - (more ? widthOf(f, "...") : 0);
   size_t n = strlen(s);
   do {
     if (!n) return;
     do n--; while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80);
     while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == ',')) n--;
     s[n] = 0;  // at least one byte shorter than before
-  } while (u8f.getUTF8Width(s) > room || (dots && n + 4 > size));
-  if (dots && n) strcat(s, "...");
+  } while (widthOf(f, s) > room || (more && n + 4 > size));
+  if (more && n) strcat(s, "...");
 }
 
 // --- board: everything below draws in screen coordinates into the current band ---
@@ -107,34 +137,84 @@ static void box(int x, int y, int w, int h, uint32_t c) {
 static void roundBox(int x, int y, int w, int h, int r, uint32_t c) {
   if (!outside(y, h)) band.fillRoundRect(x, y - bandY, w, h, r, ink(c));
 }
-static int capital(const uint8_t* font) {
-  u8f.setFont(font);
+static int capital(const Face& f) {
+  if (!f.font) return (f.tall ? DOT_CAP + 2 : DOT_CAP) * f.size;
+  u8f.setFont(f.font);
   return u8f.getFontAscent();
 }
 struct Reach {
   int up, down;  // from the baseline: up to the dots of a capital Ä, down to the tail of a g
 };
-static Reach reach(const uint8_t* font) {
-  const int cap = capital(font);
+static Reach reach(const Face& f) {
+  const int cap = capital(f);
+  if (!f.font) return {cap, (DOT_ROWS - DOT_CAP) * f.size};
   return {cap * 4 / 3 + 1, cap / 3 + 1};
 }
 static bool hidden(int y, const Reach& r) { return outside(y - r.up, r.up + r.down); }
-static void write(int x, int y, const uint8_t* font, uint32_t c, const char* s, bool right = false) {
-  if (!hidden(y, reach(font))) textAt(band, x, y - bandY, font, ink(c), s, right);
-}
 static uint16_t mix565(uint16_t a, uint16_t b, int k) {  // k = share of a, 0..32
   auto part = [&](int sh, int mask) { return (((a >> sh & mask) * k + (b >> sh & mask) * (32 - k)) >> 5) << sh; };
   return part(11, 31) | part(5, 63) | part(0, 31);
 }
+
+static uint16_t* bandRow(int y) { return static_cast<uint16_t*>(band.getPointer()) + (y - bandY) * W; }
+static uint16_t stored(uint16_t c) { return swapped ? uint16_t(c >> 8 | c << 8) : c; }
+static int clipL = 0, clipR = W;  // dots only between these
+static void writeDots(int x, int y, const Face& f, uint16_t c, const char* s) {
+  static const uint8_t TALL[] = {0, 1, 1, 2, 3, 4, 5, 5, 6, 7, 8};  // two rows twice
+  const int size = f.size, top = y - capital(f), rows = f.tall ? DOT_ROWS + 2 : DOT_ROWS;
+  const uint16_t lit = stored(c);
+  while (const uint32_t letter = nextLetter(s)) {
+    const DotGlyph g = dotGlyph(letter, f.bold);
+    for (int row = 0; row < rows && x < clipR && x + g.width * size > clipL; row++) {
+      const int bits = g.rows[f.tall ? TALL[row] : row];
+      for (int j = 0; bits && j < size; j++) {
+        const int at = top + row * size + j;
+        if (at < bandY || at >= bandY + BAND_H) continue;
+        uint16_t* line = bandRow(at);
+        for (int col = 0; col < g.width; col++) {
+          if (!(bits >> (g.width - 1 - col) & 1)) continue;
+          for (int i = 0; i < size; i++) {
+            const int px = x + col * size + i;
+            if (px < clipL || px >= clipR) continue;
+            const bool corner = size == 2 ? i && j : size == 3 && i != 1 && j != 1;  // they are round
+            line[px] = corner ? stored(mix565(c, stored(line[px]), 14)) : lit;
+          }
+        }
+      }
+    }
+    x += (g.width + 1) * size;
+  }
+}
+static void unlit(int x, int y, int w, int h, uint32_t c, int size) {  // the LEDs that are off
+  if (!live || size < 2) return;  // the web page draws them itself, that makes the picture easier to send
+  const uint16_t dot = stored(rgb565(c));
+  for (int row = max(y, y + (bandY - y + size - 1) / size * size); row < min(y + h, bandY + BAND_H); row += size) {
+    uint16_t* line = bandRow(row);
+    for (int px = (max(x, 0) + size - 1) / size * size; px < min(x + w, W); px += size) line[px] = dot;
+  }
+}
+
+static void write(int x, int y, const Face& f, uint32_t c, const char* s, bool right = false) {
+  if (hidden(y, reach(f))) return;
+  if (f.font) textAt(band, x, y - bandY, f.font, ink(c), s, right);
+  else writeDots(right ? x - widthOf(f, s) : x, y, f, ink(c), s);
+}
 // Text in its full size. What doesn't fit goes on beyond a soft edge and comes into view bit by bit.
-static void writeLong(uint32_t key, int x, int room, int y, const uint8_t* font, uint32_t c, const char* s, uint32_t bg, uint32_t bg2) {
+static void writeLong(uint32_t key, int x, int room, int y, const Face& font, uint32_t c, const char* s, uint32_t bg, uint32_t bg2) {
   constexpr int SOFT = 10;
+  if (!font.font) room -= room % font.size;
   const int width = widthOf(font, s);
   const bool fits = width <= room + 4;  // there is a little air before the next column
   const int shift = live ? scroller.at(key, fits ? 0 : width, room) : 0;
   if (fits) return write(x, y, font, c, s);
   const Reach r = reach(font);
   if (room < 2 * SOFT || hidden(y, r)) return;
+  if (!font.font) {  // LEDs know no soft edge
+    clipL = x, clipR = x + room;
+    write(x - shift, y, font, c, s);
+    clipL = 0, clipR = W;
+    return;
+  }
   band.setViewport(x, 0, room, BAND_H, false);
   write(x - shift, y, font, c, s);
   band.resetViewport();
@@ -150,42 +230,98 @@ static void writeLong(uint32_t key, int x, int room, int y, const uint8_t* font,
 }
 
 struct Metrics {
-  int headH, colsH, rowY, rowH, size, minSize, badgeH, xDest, xMin;
+  int headH, colsH, rowY, rowH, badgeH, xLine, xDest, xMin;
+  int dot;  // pixels per LED, 0 = printed letters
+  int gap;  // between line and destination
+  Face line, dest, min, unit, word, small;  // word = "fällt aus", small = "+3"
 };
 static Metrics onScreen;
 
 int headerHeight(const Look& l) { return l.head ? HEAD_H : 0; }
 
-static int badgeWidth(const char* line, const Metrics& m, bool badges) {
-  const int w = widthOf(BOLD[m.size], line);
-  return badges ? max(w + m.badgeH / 2 + 2, m.badgeH * 5 / 4) : w;
+static int badgeWidth(const char* line, const Metrics& m, bool badge) {
+  const int w = widthOf(m.line, line);
+  return badge ? max(w + m.badgeH / 2 + 2, m.badgeH * 5 / 4) : w;
 }
 
-static Metrics measure(const Board& b, const Look& l) {
+static Face headingFace(const Theme& t) { return t.traits & DOT_HEAD ? dots(2) : Face(t.traits & BOLD_HEADS ? BOLD[1] : REGULAR[1]); }
+
+struct When {  // "in 8 min", without the "in" where room is short
+  char text[24];
+  const char* unit;  // if it is written smaller
+};
+static When whenOf(const BoardRow& r, const Theme& t, const Metrics& m) {
+  When w = {"", ""};
+  if (!strcmp(r.mins, "jetzt")) {
+    copyStr(w.text, t.when[2], sizeof w.text);
+  } else if (r.flags & ROW_CANCELLED || strchr(r.mins, ':')) {
+    copyStr(w.text, r.mins, sizeof w.text);
+  } else {
+    const bool apart = t.traits & SMALL_UNIT;
+    snprintf(w.text, sizeof w.text, "%s%s%s", r.flags & ROW_GO || m.dot > 2 ? "" : t.when[0], r.mins, apart ? "" : t.when[1]);
+    if (apart) w.unit = t.when[1];
+  }
+  return w;
+}
+static const Face& whenFace(const BoardRow& r, const Metrics& m) { return r.flags & ROW_CANCELLED ? m.word : m.min; }
+static int unitWidth(const When& w, const Metrics& m) { return *w.unit ? widthOf(m.unit, w.unit) + m.dot : 0; }
+static int whenWidth(const BoardRow& r, const Theme& t, const Metrics& m) {
+  const When w = whenOf(r, t, m);
+  return widthOf(whenFace(r, m), w.text) + unitWidth(w, m);
+}
+
+static void chooseFaces(Metrics& m, const Look& l, const Theme& t) {
+  const bool strong = t.weight != Weight::LIGHT, heavy = t.weight == Weight::HEAVY;
+  if (t.letters == Letters::PRINT) {
+    int size = l.text ? l.text - 1 : m.rowH >= 56 ? 5 : m.rowH >= 42 ? 4 : m.rowH >= 29 ? 3 : 2;
+    while (size > 0 && LINE_HEIGHT[size] > m.rowH - 2) size--;
+    const bool words = *t.when[1];  // "4 min" is as large as the rest, a lone number may be a bit larger
+    const int large = words || l.text || size + 1 >= SIZES || LINE_HEIGHT[size + 1] > m.rowH - 8 ? size : size + 1;
+    m.dot = 0, m.gap = 8, m.line = printed(size, strong), m.dest = printed(size, heavy), m.min = m.unit = printed(large, words ? heavy : strong);
+    m.word = printed(min(large, 3), strong), m.small = REGULAR[1];
+    m.badgeH = min(capital(m.line) + 12, m.rowH - 4);
+    return;
+  }
+  static const uint8_t DOT[] = {0, 1, 2, 2, 2, 3, 3};
+  int size = l.text ? DOT[min<int>(l.text, 6)] : m.rowH >= 58 ? 3 : 2;  // with 2 the screen has 160 LEDs in a row, about as many as a real board
+  const bool tall = t.letters == Letters::TALL_DOTS || l.text == 4 || l.text == 6;
+  while (size > 1 && (tall ? DOT_ROWS + 2 : DOT_ROWS) * size > m.rowH) size--;
+  m.rowH -= m.rowH % size;  // every row begins with a whole LED
+  m.dot = size, m.gap = t.traits & LINE_RIGHT ? 4 * size : 6 * size, m.line = m.min = dots(size, strong, tall), m.dest = dots(size, heavy, tall);
+  m.unit = m.word = dots(size, false, tall), m.small = dots(min(size, 2));
+  m.badgeH = min(capital(m.line) + 8, m.rowH - 4);
+}
+
+static Metrics measure(const Board& b, const Settings& s) {
+  const Look& l = s.look;
+  const Theme& t = themeFor(s);
   Metrics m;
   m.headH = headerHeight(l);
-  m.colsH = l.cols ? COLS_H : 0;
+  m.colsH = l.cols && t.heads[0] ? COLS_H : 0;
   m.rowY = m.headH + m.colsH;
-  const int rows = min<int>(l.rows, MAX_ROWS);
-  m.rowH = (H - m.rowY) / rows;
-  m.size = l.text ? l.text - 1 : m.rowH >= 56 ? 5 : m.rowH >= 42 ? 4 : m.rowH >= 29 ? 3 : 2;
-  while (m.size > 0 && LINE_HEIGHT[m.size] > m.rowH - 2) m.size--;
-  m.minSize = l.text || m.size + 1 >= SIZES || LINE_HEIGHT[m.size + 1] > m.rowH - 8 ? m.size : m.size + 1;  // minutes a bit larger
-  m.badgeH = min(capital(BOLD[m.size]) + 12, m.rowH - 4);
+  m.rowH = (H - m.rowY) / min<int>(l.rows, MAX_ROWS);
+  chooseFaces(m, l, t);
+  auto whole = [&](int x) { return m.dot ? (x + m.dot - 1) / m.dot * m.dot : x; };
+  m.xLine = whole(X_LINE);
   int w = l.lineW;
   if (!w) {
-    w = l.cols ? 36 : 24;
-    for (int i = 0; i < b.n; i++) w = max(w, badgeWidth(b.rows[i].line, m, l.badges));
+    w = m.colsH ? max(widthOf(headingFace(t), t.heads[0]) + 4, 36) : 24;
+    for (int i = 0; i < b.n; i++) w = max(w, badgeWidth(b.rows[i].line, m, hasBadge(s, b.rows[i].line)));
     w = min(w, 110);
   }
-  m.xDest = X_LINE + w + 8;
+  m.xDest = whole(m.xLine + w + m.gap);
   int right = l.minW;
   if (!right) {
     right = 28;
-    for (int i = 0; i < b.n; i++) right = max(right, widthOf(BOLD[m.minSize], b.rows[i].mins));
+    for (int i = 0; i < b.n; i++) right = max(right, whenWidth(b.rows[i], t, m));
   }
   m.xMin = X_MIN_R - right;
   return m;
+}
+// Where the letters stand, from the top of the row. With dots they keep to the grid.
+static int baseline(const Metrics& m, const Face& f) {
+  const int y = m.rowH / 2 + (capital(f) + 1) / 2;
+  return m.dot ? y - y % m.dot : y;
 }
 
 static bool similar(uint32_t a, uint32_t b) {
@@ -194,22 +330,32 @@ static bool similar(uint32_t a, uint32_t b) {
   return d < 60;
 }
 
-static uint32_t stripeColor(const Palette& p, int i) { return i % 2 ? p.row2 : p.row1; }
-static void paintStripe(const Settings& s, const Palette& p, const Metrics& m, int i) {
-  const int y = m.rowY + i * m.rowH;
-  box(0, y, W, i == s.look.rows - 1 ? H - y : m.rowH, stripeColor(p, i));  // the last row takes the rounding rest
+static uint32_t stripeColor(const Theme& t, const Palette& p, int i) { return i % 2 && t.letters == Letters::PRINT ? p.row2 : p.row1; }
+static void paintStripe(const Settings& s, const Theme& t, const Palette& p, const Metrics& m, int i, int x = 0, int w = W) {  // an empty row
+  const int y = m.rowY + i * m.rowH, h = i == s.look.rows - 1 ? H - y : m.rowH;  // the last row takes the rounding rest
+  if (t.traits & GAPS) {
+    const int l = max(x, 5), r = min(x + w, W - 5);
+    box(x, y, w, h, p.row2);
+    if (r > l) box(l, y + 2, r - l, m.rowH - 3, p.row1);
+    return;
+  }
+  box(x, y, w, h, stripeColor(t, p, i));
+  if (m.dot) unlit(x, y, w, h, p.row2, m.dot);
 }
 
-static void paintDest(const BoardRow& r, const Settings& s, const Palette& p, const Metrics& m, int mid, int room, uint32_t bg) {
+static void paintDest(const BoardRow& r, const Settings& s, const Palette& p, const Metrics& m, int y, int room, uint32_t bg) {
   const uint32_t c = r.flags & (ROW_MISSED | ROW_CANCELLED) ? p.muted : p.text;
-  auto base = [&](int size) { return mid + (capital(REGULAR[size]) + 1) / 2; };
-  if (s.look.scroll) return writeLong(r.key, m.xDest, room, base(m.size), REGULAR[m.size], c, r.dest, bg, bg == p.row1 ? p.row2 : p.row1);
+  if (s.look.scroll) return writeLong(r.key, m.xDest, room, y + baseline(m, m.dest), m.dest, c, r.dest, bg, bg == p.row1 ? p.row2 : p.row1);
   char dest[sizeof r.dest];
   strcpy(dest, r.dest);
-  int size = m.size;
-  for (int i = 0; i < 2 && size > 2 && widthOf(REGULAR[size], dest) > room; i++) size--;  // rather smaller than cut
-  fitText(REGULAR[size], dest, room, true);
-  write(m.xDest, base(size), REGULAR[size], c, dest);
+  Face f = m.dest;
+  for (int i = 0; i < 2 && widthOf(f, dest) > room; i++) {  // rather smaller than cut
+    const Face next = smaller(f);
+    if (next.size < 2) break;
+    f = next;
+  }
+  fitText(f, dest, room, true);
+  write(m.xDest, y + baseline(m, f), f, c, dest);
 }
 
 // was + e: the minutes roll from the old text to the new one, e = 0..1
@@ -217,43 +363,47 @@ static void paintRow(const Board& b, const BoardRow& r, const Settings& s, const
                      const BoardRow* was = nullptr, float e = 1) {
   const int h = m.rowH;
   if (outside(y, h)) return;
-  const uint32_t bg = stripeColor(p, max((y + h / 2 - m.rowY) / h, 0));
+  const uint32_t bg = stripeColor(t, p, max((y + h / 2 - m.rowY) / h, 0));
   const int solid = fade;
   const bool roll = was && strcmp(was->mins, r.mins);
   auto dim = [&](float k) { fade = int(solid * k), fadeTo = bg; };
   const bool missed = r.flags & ROW_MISSED, go = r.flags & ROW_GO, cancelled = r.flags & ROW_CANCELLED;
-  const int mid = y + m.rowH / 2;
-  auto base = [&](const uint8_t* font) { return mid + (capital(font) + 1) / 2; };
+  auto base = [&](const Face& f) { return y + baseline(m, f); };
+  auto writeWhen = [&](const BoardRow& q, int dy, uint32_t c) {
+    const When w = whenOf(q, t, m);
+    const Face& f = whenFace(q, m);
+    if (*w.unit) write(X_MIN_R, base(f) + dy, m.unit, c, w.unit, true);
+    write(X_MIN_R - unitWidth(w, m), base(f) + dy, f, c, w.text, true);
+  };
 
   if (r.stop < s.count && s.stops[r.stop].color) box(0, y, 5, h, s.stops[r.stop].color);
 
   // right block first, so the destination can stop before it
-  auto fontOf = [&](const BoardRow& q) { return BOLD[q.flags & ROW_CANCELLED ? min(m.minSize, 3) : m.minSize]; };
-  const uint8_t* fMin = fontOf(r);
-  const int minW = widthOf(fMin, r.mins), goW = widthOf(BOLD[1], "Los!");
-  auto edge = [&](const BoardRow& q) { return X_MIN_R - widthOf(fontOf(q), q.mins) - (q.flags & ROW_GO ? 13 + goW : 0); };
-  auto markW = [&](const BoardRow& q) { return *q.mark ? 6 + widthOf(REGULAR[1], q.mark) : 0; };
+  const Face goFace = m.dot ? m.small : Face(BOLD[1]);
+  const int minW = whenWidth(r, t, m), goW = widthOf(goFace, "Los!");
+  auto edge = [&](const BoardRow& q) { return X_MIN_R - whenWidth(q, t, m) - (q.flags & ROW_GO ? 13 + goW : 0); };
+  const int air = m.dot ? 12 : 6;  // between "+3" and the minutes
+  auto markW = [&](const BoardRow& q) { return *q.mark ? air + widthOf(m.small, q.mark) : 0; };
   // what is old fades in the first half, what is new comes in the second; things make room before and close up afterwards
   const float out = max(1 - 2 * e, 0.f), in = max(2 * e - 1, 0.f);
   auto between = [&](int a, int b) { return a + int((b - a) * (b < a ? 1 - out : in)); };
   const int up = roll ? int((1 - e) * (h / 4)) : 0;  // the new number comes from below
   const bool goes = go && was && !(was->flags & ROW_GO);
   if (goes || (roll && !go)) {
-    const uint8_t* fOld = fontOf(*was);
     dim(out);
-    if (fade) write(X_MIN_R, base(fOld) - int(e * (h / 4)), fOld, p.text, was->mins, true);
+    if (fade) writeWhen(*was, -int(e * (h / 4)), p.text);
   }
   if (go) {
-    const int ph = min(capital(fMin) + 12, m.rowH - 4);
+    const int cap = capital(m.min), ph = min(cap + (m.dot ? 8 : 12), h - 4);
     if (goes) dim(in);
     if (fade) {
-      roundBox(X_MIN_R - minW - 7, mid - ph / 2, minW + 13, ph, 5, p.go);
-      write(X_MIN_R, base(fMin), fMin, 0xFFFFFF, r.mins, true);
-      write(X_MIN_R - minW - 13, base(BOLD[1]), BOLD[1], p.go, "Los!", true);
+      roundBox(X_MIN_R - minW - 7, base(m.min) - (cap + ph) / 2, minW + 13, ph, m.dot ? 3 : 5, p.go);
+      writeWhen(r, 0, m.dot ? p.row1 : 0xFFFFFF);
+      write(X_MIN_R - minW - 13, base(goFace), goFace, p.go, "Los!", true);
     }
   } else {
     if (roll) dim(in);
-    if (fade) write(X_MIN_R, base(fMin) + up, fMin, cancelled ? p.late : missed || !(r.flags & ROW_LIVE) || b.status != BoardStatus::OK ? p.muted : p.text, r.mins, true);
+    if (fade) writeWhen(r, up, cancelled ? p.late : missed || !(r.flags & ROW_LIVE) || b.status != BoardStatus::OK ? p.muted : p.text);
   }
   fade = solid;
   const bool other = was && strcmp(was->mark, r.mark), slides = roll || other || (was && was->flags != r.flags);
@@ -263,37 +413,36 @@ static void paintRow(const Board& b, const BoardRow& r, const Settings& s, const
     dim(max(out, in));
     if (e < 0.5f) mark = was->mark;
   }
-  if (*mark && fade) write(left - 6, base(REGULAR[1]), REGULAR[1], missed ? p.muted : p.late, mark, true);
+  if (*mark && fade) write(left - air, base(m.small), m.small, missed ? p.muted : p.late, mark, true);
   fade = solid;
   left -= slides ? between(markW(*was), markW(r)) : markW(r);
   if (s.look.minW) left = min(left, m.xMin);
 
   char line[sizeof r.line];
   strcpy(line, r.line);
-  const int room = m.xDest - 8 - X_LINE;
-  const uint8_t* fLine = BOLD[m.size];
-  if (s.look.badges) {
-    uint32_t color = missed ? p.cols : lineColor(s, r.line), fg = missed ? p.muted : textOn(color);
-    if (!t.lines && color == t.badge) fg = p.text;  // the LED design has no white
-    const int bw = min(max(badgeWidth(line, m, true), s.look.lineW ? room : 0), room);
-    const int radius = t.shape == Shape::RECT ? 2 : t.shape == Shape::ROUND ? 5 : m.badgeH / 2, by = mid - m.badgeH / 2;
+  const int room = m.xDest - m.gap - m.xLine;
+  if (hasBadge(s, r.line)) {
+    const uint32_t color = missed ? p.cols : lineColor(s, r.line), fg = missed ? p.muted : textOn(color);
+    const int bw = min(max(badgeWidth(line, m, true), s.look.lineW ? room : 0), room), by = y + (h - m.badgeH) / 2;
+    const bool round = t.shape == Shape::ROUND || (t.shape == Shape::MIXED && *line == 'S');
+    const int radius = t.shape == Shape::PILL ? m.badgeH / 2 : round ? 5 : 2;
     if (similar(color, bg)) {  // a white line on white needs an outline
-      roundBox(X_LINE, by, bw, m.badgeH, radius, p.muted);
-      roundBox(X_LINE + 1, by + 1, bw - 2, m.badgeH - 2, max(radius - 1, 1), color);
+      roundBox(m.xLine, by, bw, m.badgeH, radius, p.muted);
+      roundBox(m.xLine + 1, by + 1, bw - 2, m.badgeH - 2, max(radius - 1, 1), color);
     } else {
-      roundBox(X_LINE, by, bw, m.badgeH, radius, color);
+      roundBox(m.xLine, by, bw, m.badgeH, radius, color);
     }
-    int size = m.size;
-    while (size > 0 && widthOf(BOLD[size], line) > bw - 4) size--;  // rather smaller than cut
-    fLine = BOLD[size];
-    fitText(fLine, line, bw - 2);
-    write(X_LINE + (bw - widthOf(fLine, line)) / 2, base(fLine), fLine, fg, line);
+    Face f = m.line;
+    for (int i = 0; i < SIZES && widthOf(f, line) > bw - 4; i++) f = smaller(f);  // rather smaller than cut
+    fitText(f, line, bw - 2);
+    write(m.xLine + (bw - widthOf(f, line)) / 2, base(f), f, fg, line);
   } else {
-    fitText(fLine, line, room);
-    write(X_LINE, base(fLine), fLine, missed ? p.muted : p.text, line);
+    fitText(m.line, line, room);
+    const bool right = t.traits & LINE_RIGHT;
+    write(right ? m.xDest - m.gap : m.xLine, base(m.line), m.line, missed ? p.muted : p.text, line, right);
   }
 
-  paintDest(r, s, p, m, mid, left - 10 - m.xDest, bg);
+  paintDest(r, s, p, m, y, left - 10 - m.xDest, bg);
 }
 
 static void paintSnow(uint32_t color, int from, int to) {  // flakes only between title and clock: above a letter they look like accents
@@ -309,58 +458,76 @@ static void paintSnow(uint32_t color, int from, int to) {  // flakes only betwee
   for (int x = 0; x < W; x += 16) roundBox(x - 4, 28 + (x / 16 * 7) % 4, 24, 14, 6, color);  // lies on the edge
 }
 
-static void paintHead(const Board& b, const Look& l, const Palette& p, const Board* was = nullptr, float e = 1) {
+static void paintHead(const Board& b, const Look& l, const Theme& t, const Palette& p, const Board* was = nullptr, float e = 1) {
   if (outside(0, HEAD_H)) return;
-  box(0, 0, W, HEAD_H - 3, p.head);
-  int room = 310 - widthOf(F_BOLD, b.clock) - 10;
+  const bool dotted = t.traits & DOT_HEAD, thin = t.traits & THIN_TITLE;
+  box(0, 0, W, HEAD_H, p.head);
+  if (dotted) unlit(0, 0, W, HEAD_H, p.row2, 2);
+  const Face clockFace = dotted || t.traits & DOT_CLOCK ? dots(2, t.traits & BOLD_CLOCK) : Face(F_BOLD);
+  const uint32_t clockColor = clockFace.font ? p.headText : p.text;
+  int room = 310 - widthOf(clockFace, b.clock) - 10, x = 10;
   const char* note = b.status == BoardStatus::OFFLINE ? "offline" : b.status == BoardStatus::STALE ? "veraltet" : "";
   const int noteX = room;
   if (*note) room -= widthOf(F_SMALL, note) + 8;
+  if (t.traits & H_SIGN) {
+    roundBox(9, 5, 23, 23, 11, p.headText);
+    write(21 - widthOf(BOLD[2], "H") / 2, 23, BOLD[2], p.head, "H");
+    x = 40;
+  }
   char title[sizeof b.title];
   strcpy(title, b.title);
-  const uint8_t* font = l.scroll || widthOf(F_TITLE, title) <= room - 10 ? F_TITLE : F_BOLD;
-  if (!l.scroll) fitText(font, title, room - 10, true);
-  if (b.festive) paintSnow(similar(p.head, 0xFFFFFF) ? 0xBFD9EE : 0xFFFFFF, 10 + widthOf(font, title) + 5, room);
-  box(0, HEAD_H - 3, W, 3, p.stripe);
+  const Face large = dotted ? dots(2, true) : Face(thin ? REGULAR[4] : F_TITLE), small = dotted ? dots(2) : Face(thin ? F_REG : F_BOLD);
+  const Face& font = l.scroll || widthOf(large, title) <= room - x ? large : small;
+  if (!l.scroll) fitText(font, title, room - x, true);
+  if (b.festive) paintSnow(similar(p.head, 0xFFFFFF) ? 0xBFD9EE : 0xFFFFFF, x + widthOf(font, title) + 5, room);
+  if (p.stripe != p.head && !(t.traits & STRIPE_TOP)) box(0, HEAD_H - 3, W, 3, p.stripe);
+  const int base = font.font ? 25 : 24;
   fadeTo = p.head;
   if (was && strcmp(was->title, b.title)) fade = int(e * 256);
-  if (l.scroll) writeLong(hashText(b.title), 10, room - 10, 25, font, p.headText, title, p.head, p.head);
-  else write(10, 25, font, p.headText, title);
+  if (l.scroll) writeLong(hashText(b.title), x, room - x, base, font, p.headText, title, p.head, p.head);
+  else write(x, base, font, p.headText, title);
   fade = 256;
+  if (t.traits & STRIPE_TOP) box(0, 0, W, 4, p.stripe);
   if (*note) write(noteX, 23, F_SMALL, p.headText, note, true);
   const bool roll = was && strcmp(was->clock, b.clock);
   if (roll) {
     fade = int(max(1 - 2 * e, 0.f) * 256);
-    if (fade) write(310, 24 - int(e * 7), F_BOLD, p.headText, was->clock, true);
+    if (fade) write(310, 24 - int(e * 7), clockFace, clockColor, was->clock, true);
     fade = int(max(2 * e - 1, 0.f) * 256);
   }
-  if (fade) write(310, 24 + (roll ? int((1 - e) * 7) : 0), F_BOLD, p.headText, b.clock, true);
+  if (fade) write(310, 24 + (roll ? int((1 - e) * 7) : 0), clockFace, clockColor, b.clock, true);
   fade = 256;
 }
 
 Layout boardLayout(const Board& b, const Settings& s) {
-  const Metrics m = measure(b, s.look);
-  return {m.rowY, m.rowH, m.xDest, m.xMin};
+  const Theme& t = themeFor(s);
+  const Metrics m = measure(b, s);
+  return {m.rowY, m.rowH, m.xDest, m.xMin, m.dot, bool(t.traits & DOT_HEAD), (b.dark ? t.dark : t.light).row2};
 }
 
-static void paintFrame(const Settings& s, const Palette& p, const Metrics& m) {  // column headings
+static void paintFrame(const Theme& t, const Palette& p, const Metrics& m) {  // column headings
   if (!m.colsH) return;
+  const Face f = headingFace(t);
+  const int y = m.headH + (f.font ? 16 : 18), at[] = {m.xLine, m.xDest, X_MIN_R - widthOf(f, t.heads[2])};
   box(0, m.headH, W, m.colsH, p.cols);
-  write(X_LINE, m.headH + 16, F_SMALL, p.colsText, "Linie");
-  write(m.xDest, m.headH + 16, F_SMALL, p.colsText, "Ziel");
-  write(X_MIN_R, m.headH + 16, F_SMALL, p.colsText, "Min", true);
+  if (!f.font) unlit(0, m.headH, W, m.colsH, p.row2, 2);
+  for (int i = 0; i < 3; i++) {
+    write(at[i], y, f, p.colsText, t.heads[i]);
+    if (t.traits & TICKS) box(at[i] - 5, m.headH + 4, 1, m.colsH - 6, p.colsText);
+  }
 }
 
 static void paintEmpty(const Board& b, const Palette& p, const Metrics& m) {
   const char* msg = b.status == BoardStatus::NO_DATA ? "Daten werden geladen ..." : "Keine Abfahrten";
-  write(W / 2 - widthOf(F_REG, msg) / 2, (H + m.rowY) / 2 + 6, F_REG, p.muted, msg);
+  const Face f = m.dot ? dots(2) : Face(F_REG);
+  write(W / 2 - widthOf(f, msg) / 2 / 2 * 2, (H + m.rowY) / 2 + 6, f, p.muted, msg);
 }
 
 // Rows glide over the stripes, which stay where they are.
 static void paintMoving(const Board& b, const Settings& s, const Theme& t, const Palette& p, const Metrics& m, const Motion& mo) {
   const Board& a = mo.from;
   auto rowY = [&](int i) { return m.rowY + i * m.rowH; };
-  auto colorAt = [&](int y) { return stripeColor(p, max((y + m.rowH / 2 - m.rowY) / m.rowH, 0)); };
+  auto colorAt = [&](int y) { return stripeColor(t, p, max((y + m.rowH / 2 - m.rowY) / m.rowH, 0)); };
   auto before = [&](const BoardRow& r) {
     const int k = rowOf(a, r.key);
     return k == mo.taken ? -1 : k;
@@ -399,21 +566,21 @@ static void (*over)() = nullptr;
 static void paint(const Board& b, const Settings& s, BandSink sink, const Motion* mo, int from, int to) {
   const Theme& t = themeFor(s);
   const Palette& p = b.dark ? t.dark : t.light;
-  Metrics m = measure(b, s.look);
+  Metrics m = measure(b, s);
   if (mo) {  // the columns move along
-    const Metrics old = measure(mo->from, s.look);
+    const Metrics old = measure(mo->from, s);
     m.xDest = old.xDest + int((m.xDest - old.xDest) * mo->t);
     m.xMin = old.xMin + int((m.xMin - old.xMin) * mo->t);
   }
   if (live) onScreen = m;
   for (bandY = from; bandY < to; bandY += BAND_H) {
-    for (int i = 0; i < s.look.rows; i++) paintStripe(s, p, m, i);  // stripes, headings and header cover everything
+    for (int i = 0; i < s.look.rows; i++) paintStripe(s, t, p, m, i);  // stripes, headings and header cover everything
     if (mo) paintMoving(b, s, t, p, m, *mo);
     else
       for (int i = 0; i < b.n; i++) paintRow(b, b.rows[i], s, t, p, m, m.rowY + i * m.rowH);
     if (!b.n) paintEmpty(b, p, m);
-    if (m.headH) paintHead(b, s.look, p, mo ? &mo->from : nullptr, mo ? mo->t : 1);
-    paintFrame(s, p, m);
+    if (m.headH) paintHead(b, s.look, t, p, mo ? &mo->from : nullptr, mo ? mo->t : 1);
+    paintFrame(t, p, m);
     if (over) over();
     sink(band, bandY, min(BAND_H, to - bandY));
   }
@@ -509,7 +676,7 @@ void paintText(int cx, int y, const char* text, uint32_t c) { write(cx - widthOf
 
 Region boardChanges(const Board& a, const Board& b, const Settings& s, int taken) {
   Region r = {strcmp(a.title, b.title) || strcmp(a.clock, b.clock) || a.status != b.status, MAX_ROWS, -1};
-  const Metrics ma = measure(a, s.look), mb = measure(b, s.look);
+  const Metrics ma = measure(a, s), mb = measure(b, s);
   if (ma.xDest != mb.xDest || a.status != b.status || !a.n != !b.n) r.first = 0, r.last = s.look.rows - 1;
   for (int i = 0; i < s.look.rows; i++)
     if (i == taken || (i < a.n) != (i < b.n) || (i < a.n && memcmp(&a.rows[i], &b.rows[i], sizeof a.rows[i]))) r.first = min(r.first, i), r.last = max(r.last, i);
@@ -517,7 +684,7 @@ Region boardChanges(const Board& a, const Board& b, const Settings& s, int taken
 }
 
 void drawMotion(const Board& b, const Settings& s, const Motion& mo, const Region& r) {
-  const Metrics m = measure(b, s.look);
+  const Metrics m = measure(b, s);
   if (r.head && m.headH) repaint(b, s, &mo, 0, m.headH);
   if (r.first <= r.last) {
     const bool columns = !r.first && m.colsH;  // the headings may move with the columns
@@ -546,15 +713,16 @@ void drawScroll(const Board& b, const Settings& s, const Region* painted) {
   const Theme& t = themeFor(s);
   const Palette& p = b.dark ? t.dark : t.light;
   const Metrics& m = onScreen;
-  const int h = min(min(LINE_HEIGHT[m.size] + 10, m.rowH), BAND_H);
+  const Reach size = reach(m.dest);
+  const int h = min(m.dot ? size.up + size.down : min(LINE_HEIGHT[m.dest.size] + 10, m.rowH), BAND_H);
   live = true;
   for (int i = 0; i < b.n; i++) {
     const Scroller::Item* it = moved(b.rows[i].key);
     if (!it || (painted && i >= painted->first && i <= painted->last)) continue;
-    const int mid = m.rowY + i * m.rowH + m.rowH / 2, room = it->room;
-    bandY = mid - h / 2;
-    box(m.xDest, bandY, room, h, stripeColor(p, i));
-    paintDest(b.rows[i], s, p, m, mid, room, stripeColor(p, i));
+    const int y = m.rowY + i * m.rowH, room = it->room;
+    bandY = m.dot ? y + baseline(m, m.dest) - size.up : y + m.rowH / 2 - h / 2;
+    paintStripe(s, t, p, m, i, m.xDest, room);
+    paintDest(b.rows[i], s, p, m, y, room, stripeColor(t, p, i));
     send(m.xDest, bandY, room, h);
   }
   u8f.begin(tft);
@@ -563,13 +731,13 @@ void drawScroll(const Board& b, const Settings& s, const Region* painted) {
 void drawCarScene(const Board& b, const Settings& s, int at, uint32_t ms, Guest guest) {
   const Theme& t = themeFor(s);
   const Palette& p = b.dark ? t.dark : t.light;
-  const Metrics m = measure(b, s.look);
+  const Metrics m = measure(b, s);
   const BoardRow& r = b.rows[at];
-  const uint32_t bg = stripeColor(p, at);
+  const uint32_t bg = stripeColor(t, p, at);
   const Car& car = carAt(r.car);
   const bool mono = !t.lines, dark = textOn(bg) != 0;
   drawCar(car, r.line, 0, false, r.key, carImage);
-  const CarLayout l = carLayout(m.rowH, carImage.w, m.xDest - 4, X_MIN_R - widthOf(BOLD[m.minSize], r.mins));
+  const CarLayout l = carLayout(m.rowH, carImage.w, m.xDest - 4, X_MIN_R - whenWidth(r, t, m));
   const Scene sc = sceneAt(ms, l, carImage);
   drawCar(car, r.line, sc.open, sc.boarded, r.key, carImage, guest);
   uint32_t colors[INKS];
@@ -583,9 +751,9 @@ void drawCarScene(const Board& b, const Settings& s, int at, uint32_t ms, Guest 
   auto rowY = [&](int row) { return y0 + l.top + (row - l.first) * l.scale; };
   const int rails = ms < 256 ? ms : sc.over ? 0 : ms > SCENE_MS - 256 ? SCENE_MS - ms : 256;
   for (bandY = y0; bandY < y0 + m.rowH; bandY += BAND_H) {
-    box(0, y0, W, m.rowH, bg);
+    paintStripe(s, t, p, m, at);
     if (!sc.over) paintRow(b, r, s, t, p, m, y0);
-    if (!sc.over && nose > max(tail, 0)) box(max(tail, 0), y0, nose - max(tail, 0), m.rowH, bg);
+    if (!sc.over && nose > max(tail, 0)) paintStripe(s, t, p, m, at, max(tail, 0), nose - max(tail, 0));
     fade = rails, fadeTo = bg;
     for (int row = l.first; fade && row < CAR_H; row++)
       for (int c = 0; c < TILE_W; c++)

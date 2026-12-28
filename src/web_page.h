@@ -95,8 +95,11 @@ summary{cursor:pointer;padding:8px 0;font-weight:600}
 #cc{display:block;box-sizing:content-box;margin:0 auto 10px;padding:6px 10px;border-radius:8px;image-rendering:pixelated;max-width:calc(100% - 20px)}
 /* designs */
 .designs{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
-.design{text-align:left;padding:0;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
-.design i{display:block;height:26px;background:var(--h);border-bottom:4px solid var(--s)}
+.design{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;padding:0;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.design i{display:block;font:600 13px/1 system-ui,sans-serif;background:var(--r);color:var(--i)}
+.design i>*{display:flex;justify-content:space-between;gap:6px;padding:7px 9px;white-space:nowrap}
+.design u{text-decoration:none;background:var(--h);color:var(--t);border-bottom:3px solid var(--s)}
+.design .led{font:700 14px/1 ui-monospace,Consolas,monospace;letter-spacing:-.5px;-webkit-mask:radial-gradient(#000 45%,#0009 72%) 0 0/2.5px 2.5px;mask:radial-gradient(#000 45%,#0009 72%) 0 0/2.5px 2.5px}
 .design b{display:block;padding:8px 9px;font-size:.88rem;line-height:1.25;font-weight:600}
 .design[aria-pressed=true]{border-color:var(--focus);box-shadow:0 0 0 2px var(--focus)}
 /* save bar, dialog */
@@ -156,8 +159,8 @@ dialog::backdrop{background:#0005}
   <h3>Inhalt</h3>
   <label class="row"><span>Titel</span><input type="text" id="title" maxlength="30" placeholder="automatisch" style="flex:1 1 180px"></label>
   <label class="row"><span>Titelzeile mit Uhr</span><input type="checkbox" class="sw" id="head"></label>
-  <label class="row"><span>Spaltenüberschriften</span><input type="checkbox" class="sw" id="cols"></label>
-  <label class="row"><span>Farbige Liniennummern</span><input type="checkbox" class="sw" id="badges"></label>
+  <label class="row"><span>Spaltenüberschriften<br><span class="note" id="colsNote">Die echten Anzeigen dieses Designs haben keine.</span></span><input type="checkbox" class="sw" id="cols"></label>
+  <label class="row"><span>Farbige Liniennummern<br><span class="note" id="badgesNote">Bei diesem Design nur für Linien, denen du selbst eine Farbe gibst.</span></span><input type="checkbox" class="sw" id="badges"></label>
   <label class="row"><span>Verpasste Abfahrten grau zeigen<br><span class="note">Sonst verschwinden sie, sobald der Fußweg zu lang ist.</span></span><input type="checkbox" class="sw" id="showMissed"></label>
   <label class="row"><span>Überraschungen<br><span class="note">Schnee zu Weihnachten und manches, das hier nicht verraten wird.</span></span><input type="checkbox" class="sw" id="festive"></label>
   <div id="own" hidden><button class="link" id="ownBtn">Alle eigenen Linienfarben zurücksetzen</button></div>
@@ -318,6 +321,8 @@ async function preview(){
     const img=new ImageData(320,240),px=new Uint32Array(img.data.buffer);
     for(let i=nl+1,p=0;i<b.length;i+=3){const c=b[i+1]|b[i+2]<<8,n=b[i]+1;
       px.fill((255<<24|((c&31)*255/31|0)<<16|((c>>5&63)*255/63|0)<<8|((c>>11)*255/31|0))>>>0,p,p+=n)}
+    if(meta.dots){const c=parseInt(meta.off.slice(1),16),off=(255<<24|(c&255)<<16|c&0xff00|c>>16)>>>0;  // the LEDs that are off
+      for(const[y0,y1,k]of meta.dots)if(k>1)for(let y=y0;y<y1;y+=k)for(let x=0;x<320;x+=k)if(px[y*320+x]===0xff000000)px[y*320+x]=off}
     $('cv').getContext('2d').putImageData(img,0,0);
     $('live').textContent=night&&!cfg.look.nightLevel?'Nachts aus. Ein Tipp auf die Anzeige weckt sie.':!cfg.stops.length?'Füge unten eine Haltestelle hinzu':fresh?'Beispielzeiten, bis du speicherst':meta.rows.length?'Live. Zeile antippen, um Farben zu ändern':'Live. Gerade keine Abfahrten';
     overlay();
@@ -428,8 +433,9 @@ $('title').oninput=()=>{cfg.look.title=$('title').value;changed(true)};
 $('ownBtn').onclick=()=>{cfg.look.colors={};changed()};
 function drawLook(){
   const l=cfg.look,net=state.designs.find(d=>d.id===cfg.provider),now=state.designs.find(d=>d.id===l.design)||net;
-  if(now){document.documentElement.style.setProperty('--brand',now.head);document.documentElement.style.setProperty('--on',now.text)}
-  const tile=(id,d,name)=>el('button',{className:'design',style:{'--h':d.head,'--s':d.stripe},ariaPressed:String(l.design===id),onclick(){l.design=id;changed()}},el('i'),el('b',{textContent:name}));
+  if(now){document.documentElement.style.setProperty('--brand',now.accent);document.documentElement.style.setProperty('--on',now.on);$('colsNote').hidden=now.heads;$('badgesNote').hidden=!now.plain}
+  const tile=(id,d,name)=>el('button',{className:'design',style:{'--h':d.head,'--t':d.text,'--s':d.stripe,'--r':d.row,'--i':d.ink},ariaPressed:String(l.design===id),onclick(){l.design=id;changed()}},
+    el('i',{ariaHidden:'true'},el('u',{textContent:'Rathaus'}),el('span',{className:d.dots?'led':''},el('span',{textContent:'3 Zoo'}),el('span',{textContent:d.when}))),el('b',{textContent:name}));
   $('designs').replaceChildren(...(net?[tile('',net,'Passend zum Netz')]:[]),...state.designs.filter(d=>d!==net).sort((a,b)=>(b.id==='led')-(a.id==='led')).map(d=>tile(d.id,d,d.name)));
   [...$('mode').children].forEach(b=>b.ariaPressed=String(b.dataset.v===l.mode));
   $('modeNote').textContent=l.mode==='auto'?(l.night?`Dunkel von ${clock(l.nightFrom)} bis ${clock(l.nightTo)} Uhr.`:'Schalte unten den Nachtmodus ein, damit das wirkt.'):'';

@@ -184,6 +184,15 @@ static void handleState() {
     o["text"] = hex(t.light.headText);
     o["stripe"] = hex(t.light.stripe);
     o["row"] = hex(t.light.row1);
+    o["ink"] = hex(t.light.text);
+    o["accent"] = hex(accentOf(t));
+    o["on"] = hex(textOn(accentOf(t)));
+    o["dots"] = t.letters != Letters::PRINT;
+    o["heads"] = t.heads[0] != nullptr;
+    o["plain"] = bool(t.traits & PLAIN);
+    char when[24];
+    snprintf(when, sizeof when, "%s8%s", t.when[0], t.when[1]);
+    o["when"] = when;
   }
   JsonArray cars = out["cars"].to<JsonArray>();
   for (int i = 0; i < carCount(); i++) {
@@ -344,6 +353,17 @@ static void handlePreview() {
   JsonDocument out;
   const Layout l = boardLayout(b, s);
   out["rowY"] = l.rowY, out["rowH"] = l.rowH, out["xDest"] = l.xDest, out["xMin"] = l.xMin, out["total"] = total;
+  if (l.dot) {  // from, to, pixels per LED
+    out["off"] = hex(l.dotColor);
+    JsonArray dots = out["dots"].to<JsonArray>();
+    auto area = [&](int from, int to, int size) {
+      JsonArray a = dots.add<JsonArray>();
+      a.add(from), a.add(to), a.add(size);
+    };
+    const int head = headerHeight(s.look);
+    if (l.dotHead) area(0, head, 2), area(head, l.rowY, 2);
+    area(l.rowY, 240, l.dot);
+  }
   JsonArray rows = out["rows"].to<JsonArray>();
   for (int i = 0; i < b.n; i++) {
     JsonObject o = rows.add<JsonObject>();

@@ -24,6 +24,9 @@ void setInverted(bool on);  // per-device: panel variants differ
 
 struct Layout {  // where things ended up; the web page puts its handles there
   int rowY, rowH, xDest, xMin;
+  int dot;            // LED boards: pixels per LED; the page itself draws the ones that are off
+  bool dotHead;       // the title bar and the headings have some, too
+  uint32_t dotColor;
 };
 // Paints the board in horizontal bands and hands each one to sink. Screen and web preview use the same painter.
 constexpr int BAND_H = 40;

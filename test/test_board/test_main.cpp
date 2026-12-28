@@ -2,6 +2,7 @@
 #include <cstring>
 #include "board.h"
 #include "providers.h"
+#include "dotfont.h"
 #include "themes.h"
 #include "vehicles.h"
 
@@ -164,11 +165,57 @@ void test_themes() {
   TEST_ASSERT_EQUAL_HEX32(0x947139, officialColor("kvv", "3"));
   strcpy(s.look.design, "led");
   TEST_ASSERT_EQUAL_HEX32(0x3A2600, lineColor(s, "3"));
+  TEST_ASSERT_FALSE(hasBadge(s, "3"));  // LED boards have none ...
   s.look.colorCount = 1;
   s.look.colors[0] = LineColor{"3", COLOR_SET | 0x123456};
+  TEST_ASSERT_TRUE(hasBadge(s, "3"));  // ... except in a color of one's own
+  TEST_ASSERT_FALSE(hasBadge(s, "4"));
+  s.look.badges = false;
+  TEST_ASSERT_FALSE(hasBadge(s, "3"));
   TEST_ASSERT_EQUAL_HEX32(0x123456, lineColor(s, "3"));
   TEST_ASSERT_EQUAL_HEX32(0x000000, textOn(0xffcb04));
   TEST_ASSERT_EQUAL_HEX32(0xFFFFFF, textOn(0xC30A37));
+}
+void test_designs() {
+  for (int i = 0; i < themeCount(); i++) {
+    const Theme& t = themeAt(i);
+    TEST_ASSERT_TRUE_MESSAGE(strlen(t.id) < sizeof(Look::design), t.id);
+    TEST_ASSERT_TRUE_MESSAGE(!t.heads[0] == !t.heads[1] && !t.heads[0] == !t.heads[2], t.id);  // all headings or none
+    for (const char* w : t.when) TEST_ASSERT_NOT_NULL_MESSAGE(w, t.id);
+    TEST_ASSERT_TRUE_MESSAGE(strlen(t.when[0]) + strlen(t.when[1]) < 12, t.id);
+    for (const Palette* p : {&t.light, &t.dark}) {
+      TEST_ASSERT_TRUE_MESSAGE(p->text != p->row1 && p->muted != p->row1 && p->go != p->row1 && p->headText != p->head, t.id);
+      if (t.traits & DOT_HEAD) TEST_ASSERT_EQUAL_HEX32(p->row1, p->head);  // one large board
+    }
+  }
+  reset();
+  strcpy(s.provider, "kvv");
+  TEST_ASSERT_EQUAL_HEX32(0xC30A37, accentOf(themeFor(s)));  // the title bar is black, so buttons are red
+  strcpy(s.look.design, "dvb-dresden");
+  TEST_ASSERT_EQUAL_HEX32(0xFDC400, accentOf(themeFor(s)));
+}
+void test_dot_letters() {
+  for (int bold = 0; bold < 2; bold++) {
+    for (const char* p = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:/()-+!\"'ÄÖÜäöüß"; const uint32_t c = nextLetter(p);) {
+      const DotGlyph g = dotGlyph(c, bold);
+      TEST_ASSERT_EQUAL(c, g.code);  // drawn, not replaced
+      int all = 0;
+      for (uint8_t r : g.rows) all |= r;
+      TEST_ASSERT_TRUE(all && all < 1 << g.width);
+      TEST_ASSERT_TRUE(all & 1 && all >> (g.width - 1));  // no empty columns at the edges
+    }
+  }
+  TEST_ASSERT_EQUAL(dotGlyph('e', false).width, dotGlyph(0xE9, false).width);
+  TEST_ASSERT_EQUAL_MEMORY(dotGlyph('e', false).rows, dotGlyph(0xE9, false).rows, DOT_ROWS);  // é
+  TEST_ASSERT_EQUAL('-', dotGlyph(0x2013, false).code);
+  TEST_ASSERT_EQUAL(' ', dotGlyph(0x20AC, true).code);  // unknown
+  TEST_ASSERT_EQUAL(0, dotWidth("", false));
+  TEST_ASSERT_EQUAL(5 + 1 + 5, dotWidth("Öd", false));
+  TEST_ASSERT_EQUAL(6 + 1 + 6, dotWidth("Öd", true));
+  TEST_ASSERT_TRUE(dotWidth("in 12 min", false) < 50);
+  const char* broken = "\xC3";  // cut in the middle of a letter
+  nextLetter(broken);
+  TEST_ASSERT_EQUAL(0, nextLetter(broken));
 }
 static void board(Board& out, const Departure* d, int n, Secs now, int page = 0) {
   memset(&out, 0, sizeof out);
@@ -304,6 +351,8 @@ int main() {
   RUN_TEST(test_poll);
   RUN_TEST(test_limit);
   RUN_TEST(test_themes);
+  RUN_TEST(test_designs);
+  RUN_TEST(test_dot_letters);
   RUN_TEST(test_leaving);
   RUN_TEST(test_leaving_on_foot);
   RUN_TEST(test_leaving_further_down);
