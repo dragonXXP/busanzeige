@@ -66,3 +66,4 @@ struct CarLayout {
 CarLayout carLayout(int rowH, int carW, int left, int right);  // stops between badge and minutes, if it fits there
 Scene sceneAt(uint32_t ms, const CarLayout& l, const CarImage& car);
 constexpr uint32_t SCENE_MS = 6000;
+bool sceneRests(uint32_t ms);  // it stands with open doors and nobody runs: a short wait goes unnoticed

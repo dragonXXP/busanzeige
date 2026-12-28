@@ -8,6 +8,7 @@ Pro Design eine Zeichenkette "1:ed1c24,2:0071bc". Schwarze oder weiße Schrift b
 """
 import csv
 import pathlib
+import re
 import sys
 
 # Design -> Betreiber in der CSV; bei gleichen Liniennamen gewinnt der zuerst genannte
@@ -24,6 +25,9 @@ SOURCES = {
     "BVG": ["vbb-bvg-ubahn", "vbb-db-sbahn", "vbb-bvg-tram", "vbb-bvg-bus"],
 }
 
+# Hamburg färbt seine Busse nach Art statt nach Linie, das macht officialColor(). Hier nur U-Bahn, S-Bahn, AKN und Fähren.
+ONLY = {"HVV": re.compile(r"[USA]\d|(6[1-8]|7[235])$")}
+
 
 def main():
     rows = list(csv.DictReader(open(sys.argv[1], encoding="utf-8")))
@@ -34,6 +38,8 @@ def main():
             for r in rows:
                 line = r["lineName"].replace(" ", "")
                 if r["shortOperatorName"] != op or len(line) >= 12 or "," in line or ":" in line:
+                    continue
+                if name in ONLY and not ONLY[name].match(line):
                     continue
                 bg, border = r["backgroundColor"].lstrip("#").lower(), r["borderColor"].lstrip("#").lower()
                 if bg == "ffffff" and border and border != "ffffff":

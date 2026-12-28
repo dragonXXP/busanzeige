@@ -196,6 +196,53 @@ void test_designs() {
   strcpy(s.look.design, "dvb-dresden");
   TEST_ASSERT_EQUAL_HEX32(0xFDC400, accentOf(themeFor(s)));
 }
+void test_screens_first() {
+  auto isLed = [](const Theme& t) { return !strcmp(t.type, "LED-Tafel"); };
+  for (int i = 0; i < themeCount(); i++) {
+    const Theme& t = themeAt(i);
+    TEST_ASSERT_TRUE_MESSAGE(*t.type && *t.where, t.id);
+    if (!*t.net) continue;
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(t.net, providerById(t.net).id, t.id);
+    if (!strcmp(t.id, t.net)) {
+      for (int k = 0; k < i; k++) TEST_ASSERT_TRUE_MESSAGE(strcmp(themeAt(k).net, t.net), t.id);  // the default comes first
+    } else if (!isLed(t)) {
+      reset();
+      strcpy(s.provider, t.net);
+      TEST_ASSERT_FALSE_MESSAGE(isLed(themeFor(s)), t.net);  // where there is a screen, it is the default
+    }
+  }
+  for (const char* net : {"hvv", "cvag-chemnitz", "dvb-dresden", "vvo", "vrr", "rsvg", "kvv", "bvg"}) {
+    reset();
+    strcpy(s.provider, net);
+    TEST_ASSERT_FALSE_MESSAGE(isLed(themeFor(s)), net);
+  }
+}
+void test_signs() {
+  reset();
+  strcpy(s.provider, "bvg");  // buses and trams have a sign, the plain number stands next to it
+  TEST_ASSERT_TRUE(hasLogo(s, "M10", Kind::TRAM));
+  TEST_ASSERT_TRUE(hasLogo(s, "100", Kind::BUS));
+  TEST_ASSERT_FALSE(hasLogo(s, "U2", Kind::METRO));
+  TEST_ASSERT_FALSE(hasLogo(s, "U2", Kind::OTHER));  // the feed doesn't always tell
+  TEST_ASSERT_EQUAL(int(Kind::SBAHN), int(kindByName(Kind::OTHER, "S 41")));
+  TEST_ASSERT_EQUAL(int(Kind::OTHER), int(kindByName(Kind::OTHER, "SB16")));
+  TEST_ASSERT_EQUAL(int(Kind::BUS), int(kindByName(Kind::BUS, "S1")));
+  s.look.colorCount = 1;
+  s.look.colors[0] = LineColor{"100", COLOR_SET | 0x123456};
+  TEST_ASSERT_FALSE(hasLogo(s, "100", Kind::BUS));  // a color of one's own fills the usual field
+  TEST_ASSERT_TRUE(ownBadge(s, "100"));
+  s.look.badges = false;
+  TEST_ASSERT_FALSE(hasLogo(s, "M10", Kind::TRAM));
+  reset();
+  strcpy(s.provider, "cvag-chemnitz");
+  s.look.badges = false;
+  TEST_ASSERT_TRUE(hasBadge(s, "4"));  // there the box is part of the display
+  TEST_ASSERT_FALSE(ownBadge(s, "4"));
+  TEST_ASSERT_EQUAL_HEX32(0x1E962A, officialColor("hvv", "X35"));
+  TEST_ASSERT_EQUAL_HEX32(0x000000, officialColor("hvv", "607"));
+  TEST_ASSERT_EQUAL_HEX32(0xE2001A, officialColor("hvv", "6"));
+  TEST_ASSERT_EQUAL_HEX32(0xE2001A, officialColor("hvv", "179"));
+}
 void test_dot_letters() {
   for (int bold = 0; bold < 2; bold++) {
     for (const char* p = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:/()-+!\"'ÄÖÜäöüß"; const uint32_t c = nextLetter(p);) {
@@ -354,6 +401,8 @@ int main() {
   RUN_TEST(test_limit);
   RUN_TEST(test_themes);
   RUN_TEST(test_designs);
+  RUN_TEST(test_screens_first);
+  RUN_TEST(test_signs);
   RUN_TEST(test_dot_letters);
   RUN_TEST(test_leaving);
   RUN_TEST(test_leaving_on_foot);

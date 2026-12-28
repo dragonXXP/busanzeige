@@ -227,7 +227,11 @@ void loop() {
   int x, y;
   delay(1);  // the time in between
   paceMark("loop");
-  webLoop();
+  // Answering the web page takes up to a quarter of a second, and a moving vehicle would stand still for that long. So the page waits
+  // until it has stopped or left, which is less than this:
+  constexpr uint32_t WEB_WAIT_MS = 3000;
+  static uint32_t served = 0;
+  if (!stageGliding() || millis() - served > WEB_WAIT_MS) webLoop(), served = millis();
   paceMark("web");
   updateBacklight();
   backlightLoop();

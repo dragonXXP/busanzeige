@@ -244,6 +244,8 @@ void test_look_kept_or_default() {  // settings of version 1.20 have no look
   TEST_ASSERT_EQUAL(7, r.look.rows);
   TEST_ASSERT_TRUE(settingsFromJson(R"({"stops":[],"look":{"design":"gibtsnicht","mode":7,"rows":"x"}})", r));
   TEST_ASSERT_EQUAL_STRING("", r.look.design);
+  TEST_ASSERT_TRUE(settingsFromJson(R"({"stops":[],"look":{"design":"bogestra"}})", r));
+  TEST_ASSERT_EQUAL_STRING("vrr", r.look.design);  // its name up to 1.26
   TEST_ASSERT_EQUAL(5, r.look.rows);
 }
 void test_not_an_object() {

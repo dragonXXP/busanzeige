@@ -232,6 +232,7 @@ static void writeLong(uint32_t key, int x, int room, int y, const Face& font, ui
 
 struct Metrics {
   int headH, colsH, rowY, rowH, badgeH, xLine, xDest, xMin;
+  int logoH;  // see Shape::LOGO
   int dot;  // pixels per LED, 0 = printed letters
   int gap;  // between line and destination
   Face line, dest, min, unit, word, small;  // word = "fällt aus", small = "+3"
@@ -240,9 +241,12 @@ static Metrics onScreen;
 
 int headerHeight(const Look& l) { return l.head ? HEAD_H : 0; }
 
-static int badgeWidth(const char* line, const Metrics& m, bool badge) {
-  const int w = widthOf(m.line, line);
-  return badge ? max(w + m.badgeH / 2 + 2, m.badgeH * 5 / 4) : w;
+constexpr int LOGO_GAP = 5;
+static int numberWidth(const BoardRow& r, const Settings& s, const Theme& t, const Metrics& m) {  // with everything around it
+  const int w = widthOf(m.line, r.line);
+  if (hasLogo(s, r.line, r.kind)) return m.logoH + LOGO_GAP + w;
+  if (!hasBadge(s, r.line)) return w;
+  return max(w + (t.shape == Shape::SYMBOL ? m.badgeH * 3 / 4 : m.badgeH / 2) + 2, m.badgeH * 5 / 4);
 }
 
 static Face headingFace(const Theme& t) { return t.traits & DOT_HEAD ? dots(2) : Face(t.traits & BOLD_HEADS ? BOLD[1] : REGULAR[1]); }
@@ -276,11 +280,12 @@ static void chooseFaces(Metrics& m, const Look& l, const Theme& t) {
   if (t.letters == Letters::PRINT) {
     int size = l.text ? l.text - 1 : m.rowH >= 56 ? 5 : m.rowH >= 42 ? 4 : m.rowH >= 29 ? 3 : 2;
     while (size > 0 && LINE_HEIGHT[size] > m.rowH - 2) size--;
-    const bool words = *t.when[1];  // "4 min" is as large as the rest, a lone number may be a bit larger
+    const bool words = strlen(t.when[1]) > 1;  // "4 min" is as large as the rest, a lone number may be a bit larger
     const int large = words || l.text || size + 1 >= SIZES || LINE_HEIGHT[size + 1] > m.rowH - 8 ? size : size + 1;
-    m.dot = 0, m.gap = 8, m.line = printed(size, strong), m.dest = printed(size, heavy), m.min = m.unit = printed(large, words ? heavy : strong);
+    m.dot = 0, m.gap = t.traits & LARGE_NUMBERS ? 12 : 8, m.line = printed(t.traits & LARGE_NUMBERS ? large : size, strong), m.dest = printed(size, heavy), m.min = m.unit = printed(large, words ? heavy : strong);
     m.word = printed(min(large, 3), strong), m.small = REGULAR[1];
     m.badgeH = min(capital(m.line) + 12, m.rowH - 4);
+    m.logoH = min(capital(m.line) * 3 / 2, m.rowH - 4) | 1;
     return;
   }
   static const uint8_t DOT[] = {0, 1, 2, 2, 2, 3, 3};
@@ -307,7 +312,7 @@ static Metrics measure(const Board& b, const Settings& s) {
   int w = l.lineW;
   if (!w) {
     w = m.colsH ? max(widthOf(headingFace(t), t.heads[0]) + 4, 36) : 24;
-    for (int i = 0; i < b.n; i++) w = max(w, badgeWidth(b.rows[i].line, m, hasBadge(s, b.rows[i].line)));
+    for (int i = 0; i < b.n; i++) w = max(w, numberWidth(b.rows[i], s, t, m));
     w = min(w, 110);
   }
   m.xDest = whole(m.xLine + w + m.gap);
@@ -331,7 +336,7 @@ static bool similar(uint32_t a, uint32_t b) {
   return d < 60;
 }
 
-static uint32_t stripeColor(const Theme& t, const Palette& p, int i) { return i % 2 && t.letters == Letters::PRINT ? p.row2 : p.row1; }
+static uint32_t stripeColor(const Theme& t, const Palette& p, int i) { return i % 2 && t.letters == Letters::PRINT && !(t.traits & RULES) ? p.row2 : p.row1; }
 static void paintStripe(const Settings& s, const Theme& t, const Palette& p, const Metrics& m, int i, int x = 0, int w = W) {  // an empty row
   const int y = m.rowY + i * m.rowH, h = i == s.look.rows - 1 ? H - y : m.rowH;  // the last row takes the rounding rest
   if (t.traits & GAPS) {
@@ -341,6 +346,7 @@ static void paintStripe(const Settings& s, const Theme& t, const Palette& p, con
     return;
   }
   box(x, y, w, h, stripeColor(t, p, i));
+  if (t.traits & RULES && i < s.look.rows - 1) box(x, y + h - 1, w, 1, p.row2);
   if (m.dot) unlit(x, y, w, h, p.row2, m.dot);
 }
 
@@ -357,6 +363,92 @@ static void paintDest(const BoardRow& r, const Settings& s, const Palette& p, co
   }
   fitText(f, dest, room, true);
   write(m.xDest, y + baseline(m, f), f, c, dest);
+}
+
+static void paintDisc(int cx, int cy, float radius, uint32_t c, uint32_t back) {  // with a soft edge
+  const int n = int(radius + 1);
+  for (int dy = -n; dy <= n; dy++) {
+    if (outside(cy + dy, 1)) continue;
+    int full = -1;
+    for (int dx = 0; dx <= n; dx++) {
+      const float in = radius + 0.5f - sqrtf(dx * dx + dy * dy);
+      if (in >= 1) {
+        full = dx;
+      } else if (in > 0) {
+        const uint32_t edge = mix(c, back, int(in * 256));
+        box(cx - dx, cy + dy, 1, 1, edge), box(cx + dx, cy + dy, 1, 1, edge);
+      }
+    }
+    if (full >= 0) box(cx - full, cy + dy, 2 * full + 1, 1, c);
+  }
+}
+static void paintHexagon(int x, int y, int w, int h, uint32_t c) {  // with a tip on the left and one on the right
+  for (int i = 0; i < h; i++) {
+    const int in = abs(2 * i - (h - 1)) * 2 / 5;
+    box(x + in, y + i, w - 2 * in, 1, c);
+  }
+}
+static void paintSymbol(Kind kind, int x, int y, int w, int h, uint32_t c) {  // Hamburg
+  if (kind == Kind::SBAHN) roundBox(x, y, w, h, h / 2, c);
+  else if (kind == Kind::METRO || kind == Kind::TRAIN || kind == Kind::FAST || kind == Kind::FERRY || kind == Kind::TRAM) box(x, y, w, h, c);
+  else paintHexagon(x, y, w, h, c);
+}
+// The little sign of Berlin in front of a line number: buses a purple disc, trams a red square
+static void paintLogo(bool tram, int x, int y, int size, uint32_t back, bool pale, const Palette& p) {
+  const uint32_t c = pale ? p.muted : tram ? 0xBE1414 : 0x95276E, fg = pale ? back : 0xFFFFFF;
+  if (tram) roundBox(x, y, size, size, 3, c);
+  else paintDisc(x + size / 2, y + size / 2, size / 2, c, back);
+  const char* word = tram ? "Tram" : "BUS";
+  const int room = size - (tram ? 2 : 4), w = widthOf(BOLD[0], word);
+  if (w <= room) return write(x + (size - w + 1) / 2, y + (size + capital(BOLD[0])) / 2, BOLD[0], fg, word);
+  // too small for a font: three dots wide, five high
+  static const char* const B[] = {"##. #.# .##", "#.# #.# #..", "##. #.# .#.", "#.# #.# ..#", "##. .#. ##."};
+  static const char* const T[] = {"### ##. .#. #...#", ".#. #.# #.# ##.##", ".#. ##. ### #.#.#", ".#. #.# #.# #...#", ".#. #.# #.# #...#"};
+  const char* const* rows = tram ? T : B;
+  const int width = strlen(rows[0]);
+  if (width + 2 > size) return;
+  for (int r = 0; r < 5; r++)
+    for (int i = 0; i < width; i++)
+      if (rows[r][i] == '#') box(x + (size - width) / 2 + i, y + (size - 5) / 2 + r, 1, 1, fg);
+}
+
+static void paintNumber(const BoardRow& r, const Settings& s, const Theme& t, const Palette& p, const Metrics& m, int y, uint32_t bg) {
+  char line[sizeof r.line];
+  strcpy(line, r.line);
+  const bool missed = r.flags & ROW_MISSED;
+  const int room = m.xDest - m.gap - m.xLine;
+  Face f = m.line;
+  auto shrink = [&](int width) {  // rather smaller than cut: "10" would be another line than "100"
+    for (int i = 0; i < SIZES && widthOf(f, line) > width; i++) f = smaller(f);
+    fitText(f, line, width + 2);
+  };
+  const bool logo = hasLogo(s, r.line, r.kind);
+  if (!hasBadge(s, r.line) || logo) {
+    int x = m.xLine;
+    if (logo && m.logoH + LOGO_GAP + widthOf(m.line, line) <= room) {  // in a narrow column the number matters more
+      paintLogo(r.kind == Kind::TRAM, x, y + (m.rowH - m.logoH) / 2, m.logoH, bg, missed, p);
+      x += m.logoH + LOGO_GAP;
+    }
+    shrink(room - (x - m.xLine));
+    const bool right = t.traits & LINE_RIGHT;
+    return write(right ? m.xDest - m.gap : x, y + baseline(m, f), f, missed ? p.muted : p.text, line, right);
+  }
+  const bool own = ownBadge(s, r.line), inverse = t.traits & INVERSE && !own, tall = t.traits & INVERSE && t.traits & LINE_RIGHT, symbol = t.shape == Shape::SYMBOL;
+  const uint32_t color = inverse ? missed ? p.muted : p.text : missed ? p.cols : lineColor(s, r.line), fg = inverse ? bg : missed ? p.muted : textOn(color);
+  const int bh = tall ? m.rowH - 2 : m.badgeH, by = y + (m.rowH - bh) / 2;
+  const int bw = min(max(numberWidth(r, s, t, m), s.look.lineW || tall || symbol ? room : 0), room);
+  const Kind kind = kindByName(r.kind, r.line);
+  const bool round = t.shape == Shape::ROUND || (t.shape == Shape::MIXED && *line == 'S');
+  const int radius = t.shape == Shape::PILL || (t.shape == Shape::LOGO && kind == Kind::SBAHN) ? bh / 2 : tall ? 0 : round ? 5 : 2;
+  auto field = [&](int in, uint32_t c) {
+    if (symbol) paintSymbol(kind, m.xLine + in, by + in, bw - 2 * in, bh - 2 * in, c);
+    else roundBox(m.xLine + in, by + in, bw - 2 * in, bh - 2 * in, max(radius - in, in), c);
+  };
+  if (similar(color, bg)) field(0, p.muted), field(1, color);  // a white line on white needs an outline
+  else field(0, color);
+  shrink(bw - (symbol && kind != Kind::METRO ? bh / 2 : 4));
+  const int w = widthOf(f, line);
+  write(tall ? m.xLine + bw - w - 3 : m.xLine + (bw - w) / 2, y + baseline(m, f), f, fg, line);
 }
 
 // was + e: the minutes roll from the old text to the new one, e = 0..1
@@ -419,30 +511,7 @@ static void paintRow(const Board& b, const BoardRow& r, const Settings& s, const
   left -= slides ? between(markW(*was), markW(r)) : markW(r);
   if (s.look.minW) left = min(left, m.xMin);
 
-  char line[sizeof r.line];
-  strcpy(line, r.line);
-  const int room = m.xDest - m.gap - m.xLine;
-  if (hasBadge(s, r.line)) {
-    const uint32_t color = missed ? p.cols : lineColor(s, r.line), fg = missed ? p.muted : textOn(color);
-    const int bw = min(max(badgeWidth(line, m, true), s.look.lineW ? room : 0), room), by = y + (h - m.badgeH) / 2;
-    const bool round = t.shape == Shape::ROUND || (t.shape == Shape::MIXED && *line == 'S');
-    const int radius = t.shape == Shape::PILL ? m.badgeH / 2 : round ? 5 : 2;
-    if (similar(color, bg)) {  // a white line on white needs an outline
-      roundBox(m.xLine, by, bw, m.badgeH, radius, p.muted);
-      roundBox(m.xLine + 1, by + 1, bw - 2, m.badgeH - 2, max(radius - 1, 1), color);
-    } else {
-      roundBox(m.xLine, by, bw, m.badgeH, radius, color);
-    }
-    Face f = m.line;
-    for (int i = 0; i < SIZES && widthOf(f, line) > bw - 4; i++) f = smaller(f);  // rather smaller than cut
-    fitText(f, line, bw - 2);
-    write(m.xLine + (bw - widthOf(f, line)) / 2, base(f), f, fg, line);
-  } else {
-    fitText(m.line, line, room);
-    const bool right = t.traits & LINE_RIGHT;
-    write(right ? m.xDest - m.gap : m.xLine, base(m.line), m.line, missed ? p.muted : p.text, line, right);
-  }
-
+  paintNumber(r, s, t, p, m, y, bg);
   paintDest(r, s, p, m, y, left - 10 - m.xDest, bg);
 }
 
@@ -476,23 +545,19 @@ static void paintSnow(uint32_t color, int from, int to, float much) {
   }
 }
 
-// The H of a stop, with a soft edge. Not from the font: its letters have margins of different widths, so the H would sit askew.
+// The H of a stop. Not from the font: its letters have margins of different widths, so the H would sit askew.
 static void paintStopSign(int cx, int cy, uint32_t sign, uint32_t back) {
-  constexpr float R = 11.5f;
-  for (int dy = -12; dy <= 12; dy++) {
-    int full = -1;
-    for (int dx = 0; dx <= 12; dx++) {
-      const float in = R + 0.5f - sqrtf(dx * dx + dy * dy);
-      if (in >= 1) {
-        full = dx;
-      } else if (in > 0) {
-        const uint32_t c = mix(sign, back, int(in * 256));
-        box(cx - dx, cy + dy, 1, 1, c), box(cx + dx, cy + dy, 1, 1, c);
-      }
-    }
-    if (full >= 0) box(cx - full, cy + dy, 2 * full + 1, 1, sign);
-  }
+  paintDisc(cx, cy, 11.5f, sign, back);
   box(cx - 5, cy - 6, 3, 13, back), box(cx + 3, cy - 6, 3, 13, back), box(cx - 2, cy - 1, 5, 3, back);
+}
+// What stops here, for the symbol in front of the name: a U-Bahn station has buses, too
+static Kind mainKind(const Board& b) {
+  Kind out = Kind::BUS;
+  for (int i = 0; i < b.n; i++) {
+    const Kind k = kindByName(b.rows[i].kind, b.rows[i].line);
+    if (k == Kind::METRO || (k == Kind::SBAHN && out == Kind::BUS)) out = k;
+  }
+  return out;
 }
 
 static void paintHead(const Board& b, const Look& l, const Theme& t, const Palette& p, const Board* was = nullptr, float e = 1) {
@@ -500,7 +565,7 @@ static void paintHead(const Board& b, const Look& l, const Theme& t, const Palet
   const bool dotted = t.traits & DOT_HEAD, thin = t.traits & THIN_TITLE;
   box(0, 0, W, HEAD_H, p.head);
   if (dotted) unlit(0, 0, W, HEAD_H, p.row2, 2);
-  const Face clockFace = dotted || t.traits & DOT_CLOCK ? dots(2, t.traits & BOLD_CLOCK) : Face(F_BOLD);
+  const Face clockFace = dotted || t.traits & DOT_CLOCK ? dots(2, t.traits & BOLD_CLOCK) : Face(t.traits & LIGHT_CLOCK ? F_REG : F_BOLD);
   const uint32_t clockColor = clockFace.font ? p.headText : p.text;
   int room = 310 - widthOf(clockFace, b.clock) - 10, x = 10;
   const char* note = b.status == BoardStatus::OFFLINE ? "offline" : b.status == BoardStatus::STALE ? "veraltet" : "";
@@ -509,6 +574,13 @@ static void paintHead(const Board& b, const Look& l, const Theme& t, const Palet
   if (t.traits & H_SIGN) {
     paintStopSign(20, 16, p.headText, p.head);
     x = 40;
+  }
+  if (t.traits & SYMBOL_HEAD) {
+    const Kind kind = mainKind(b);
+    const char* word = kind == Kind::METRO ? "U" : kind == Kind::SBAHN ? "S" : "BUS";
+    paintSymbol(kind, 8, 6, 44, 21, kind == Kind::METRO ? 0x0072BC : kind == Kind::SBAHN ? 0x4DA553 : t.badge);
+    write(30 - widthOf(BOLD[3], word) / 2, 16 + capital(BOLD[3]) / 2 + 1, BOLD[3], 0xFFFFFF, word);
+    x = 60;
   }
   char title[sizeof b.title];
   strcpy(title, b.title);
@@ -710,7 +782,7 @@ void paintBox(int x, int y, int w, int h, uint32_t c, int alpha) {
 void paintText(int cx, int y, const char* text, uint32_t c) { write(cx - widthOf(BOLD[5], text) / 2, y, BOLD[5], c, text); }
 
 Region boardChanges(const Board& a, const Board& b, const Settings& s, int taken) {
-  Region r = {strcmp(a.title, b.title) || strcmp(a.clock, b.clock) || a.status != b.status || a.festive != b.festive, MAX_ROWS, -1};
+  Region r = {strcmp(a.title, b.title) || strcmp(a.clock, b.clock) || a.status != b.status || a.festive != b.festive || mainKind(a) != mainKind(b), MAX_ROWS, -1};
   const Metrics ma = measure(a, s), mb = measure(b, s);
   if (ma.xDest != mb.xDest || a.status != b.status || !a.n != !b.n) r.first = 0, r.last = s.look.rows - 1;
   for (int i = 0; i < s.look.rows; i++)

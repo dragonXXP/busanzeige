@@ -26,7 +26,7 @@ Minuten bis zur Abfahrt, Verspätung und Ausfälle direkt sichtbar. Alle 15 Seku
 <td width="33%" valign="top">
 
 ### 🟠 Wie an der Haltestelle
-Dreizehn Verkehrsnetze, jedes sieht aus wie seine echten Tafeln: LED-Punkte, LCD oder Bildschirm.
+Dreizehn Verkehrsnetze, jedes sieht aus wie seine echten Tafeln: Bildschirm, E-Paper, LCD oder LED-Punkte.
 
 </td>
 <td width="33%" valign="top">
@@ -80,7 +80,7 @@ Die komplette Firmware liegt hier. Sie läuft auf dem ESP32-2432S028R mit 2,8"-T
 
 ## 🗺️ Unterstützte Verkehrsnetze
 
-![Die Designs der dreizehn Netze und zwei weitere aus Karlsruhe und Bochum](docs/bilder/netze.png)
+![Die zwanzig Designs: Bildschirme, E-Paper, LCD und LED-Tafeln der dreizehn Netze](docs/bilder/netze.png)
 
 | Region | Netz in der Einrichtung |
 |---|---|
@@ -92,7 +92,7 @@ Die komplette Firmware liegt hier. Sie läuft auf dem ESP32-2432S028R mit 2,8"-T
 | Sachsen | DVB Dresden, VVO Oberelbe, CVAG Chemnitz |
 | Thüringen | EVAG Erfurt, JNV Jena |
 
-Die Designs sind nach Fotos echter Tafeln gezeichnet, nur für Sylt fand sich keines. Welche es waren und wo es Kompromisse gibt, steht in [docs/anzeigen.md](docs/anzeigen.md). Offiziell sind sie nicht.
+Die Designs sind nach Fotos echter Tafeln gezeichnet, nur für Sylt fand sich keines. Hat ein Netz Bildschirme, sind sie voreingestellt, sonst die LED-Tafel. Welche es waren und wo es Kompromisse gibt, steht in [docs/anzeigen.md](docs/anzeigen.md). Offiziell sind sie nicht.
 
 > [!TIP]
 > Deine Region fehlt? Viele Netze lassen sich mit einer Zeile ergänzen, siehe [Neues Netz hinzufügen](#-für-entwickler).
@@ -129,7 +129,7 @@ Die Designs sind nach Fotos echter Tafeln gezeichnet, nur für Sylt fand sich ke
 Die Vorschau malt die Anzeige selbst, mit denselben Daten und demselben Code wie der Bildschirm. Änderungen gelten erst nach „Speichern“.
 
 - **Abfahrten:** je Haltestelle einzelne Linien, auch nur in eine Richtung, oder „Alle Abfahrten“, wahlweise in alle Richtungen oder nur von bestimmten Gleisen und Steigen.
-- **Design:** passend zum Verkehrsnetz, das eines anderen Netzes oder der klassische Look in Rot und Creme. Für Karlsruhe gibt es neben dem Bildschirm aus den U-Bahnhöfen auch die LED-Tafel von der Straße. Hell, dunkel oder nur nachts dunkel.
+- **Design:** Ein Bild zeigt jede Bauart, die es in deinem Netz gibt, in Karlsruhe etwa den Bildschirm der U-Bahnhöfe und die LED-Tafel von der Straße. Darunter stehen die Designs der anderen Städte und der klassische Look in Rot und Creme. Hell, dunkel oder nur nachts dunkel.
 - **Farben:** Zeile in der Vorschau antippen. Linie und Haltestelle lassen sich einzeln färben, ★ stellt die offizielle Farbe wieder her. LED-Tafeln zeigen Liniennummern ohne Farbe, außer du gibst einer Linie selbst eine.
 - **Größe:** 3 bis 8 Zeilen und sechs Schriftgrößen. Spalten an den blauen Punkten in der Vorschau ziehen, Doppelklick stellt auf automatisch.
 - **Fußweg je Haltestelle:** Was zu Fuß nicht mehr zu schaffen ist, verschwindet oder wird auf Wunsch blass.
@@ -207,13 +207,14 @@ Die erste Installation läuft per USB, danach kommen Updates übers Internet. Pl
 | `src/web.cpp`, `src/web_page.h` | Webserver und Seiten |
 | `sim/` | Ersatz für die Hardware auf dem Rechner |
 | `tools/dotfont.txt` | die LED-Schrift, als Text gezeichnet; `tools/gen_dotfont.py` macht Code daraus |
+| `tools/gen_design_pictures.py` | die Bilder für die Auswahl der Designs, gezeichnet vom Simulator; nach jeder Änderung an einem Design neu erzeugen |
 
 </details>
 
 <details>
 <summary><b>Neues Netz hinzufügen</b></summary>
 
-Eine Zeile in [providers.cpp](lib/busdata/providers.cpp), ein Design mit derselben ID in [themes.cpp](lib/busdata/themes.cpp), dann ein Release. Ein Test prüft, dass jedes Netz ein Design hat.
+Eine Zeile in [providers.cpp](lib/busdata/providers.cpp), ein Design mit derselben ID in [themes.cpp](lib/busdata/themes.cpp), dessen Bild mit [tools/gen_design_pictures.py](tools/gen_design_pictures.py), dann ein Release. Ein Test prüft, dass jedes Netz ein Design hat.
 
 - **EFA** (z. B. VRR, VVO, KVV): nur die Adresse des EFA-Servers.
 - **HAFAS** (z. B. NAH.SH, VBB): zusätzlich die Zugangsdaten (ver, client, aid). Die Werte stehen z. B. in den Profilen von [hafas-client](https://github.com/public-transport/hafas-client).

@@ -14,6 +14,7 @@ struct BoardRow {
   char mark[8];   // "+3"
   uint8_t stop, flags;
   uint8_t car;   // see vehicles.h
+  Kind kind;
   uint32_t key;  // the same departure keeps it from one board to the next
 };
 struct Board {  // zeroed before filling, so two boards can be compared with memcmp

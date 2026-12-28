@@ -2,9 +2,11 @@
 #include <ESPmDNS.h>
 #include <WebServer.h>
 #include <time.h>
+#include <algorithm>
 #include <memory>
 #include "auth.h"
 #include "board.h"
+#include "design_pictures.h"
 #include "display.h"
 #include "fetcher.h"
 #include "net.h"
@@ -177,6 +179,19 @@ static void sendList(Pieces& out, const char* name, int count, Fill fill) {
   out.write(']');
 }
 
+// All designs in one picture, for choosing. The page asks for it with the version, so once is enough.
+static void handleDesigns() {
+  constexpr size_t PIECE = 1400;
+  server.sendHeader("Cache-Control", "private, max-age=31536000, immutable");
+  server.setContentLength(sizeof DESIGNS_PNG);
+  server.send(200, "image/png", "");
+  for (size_t at = 0; at < sizeof DESIGNS_PNG; at += PIECE) {
+    const uint32_t t = millis();
+    server.sendContent(reinterpret_cast<const char*>(DESIGNS_PNG) + at, std::min(PIECE, sizeof DESIGNS_PNG - at));
+    if (millis() - t > 2000) return;  // the phone has left
+  }
+}
+
 // everything the page needs at the start
 static void handleState() {
   server.sendHeader("Cache-Control", "no-store");
@@ -191,20 +206,16 @@ static void handleState() {
   sendList(out, "designs", themeCount(), [](JsonDocument& o, int i) {
     const Theme& t = themeAt(i);
     o["id"] = t.id;
-    o["name"] = t.name;
-    o["head"] = hex(t.light.head);
-    o["text"] = hex(t.light.headText);
-    o["stripe"] = hex(t.light.stripe);
-    o["row"] = hex(t.light.row1);
-    o["ink"] = hex(t.light.text);
+    o["net"] = t.net;
+    o["type"] = t.type;
+    o["where"] = t.where;
     o["accent"] = hex(accentOf(t));
     o["on"] = hex(textOn(accentOf(t)));
-    o["dots"] = t.letters != Letters::PRINT;
     o["heads"] = t.heads[0] != nullptr;
-    o["plain"] = bool(t.traits & PLAIN);
-    char when[24];
-    snprintf(when, sizeof when, "%s8%s", t.when[0], t.when[1]);
-    o["when"] = when;
+    o["plain"] = bool(t.traits & (PLAIN | INVERSE));
+    int pic = 0;  // its place in the picture, see handleDesigns()
+    while (pic < DESIGN_PICTURES && strcmp(DESIGN_PICTURE_OF[pic], t.id)) pic++;
+    if (pic < DESIGN_PICTURES) o["pic"] = pic;
   });
   sendList(out, "cars", carCount(), [](JsonDocument& o, int i) {
     o["id"] = carAt(i).id;
@@ -212,6 +223,7 @@ static void handleState() {
   });
   JsonDocument rest;
   rest["version"] = FW_VERSION;
+  rest["pics"] = DESIGN_PICTURES;
   rest["password"] = authEnabled();
   // to check from afar how smoothly it runs
   static const char* const MOVES[PACE_KINDS] = {"car", "rows", "sleigh", "newYear", "snow"};
@@ -509,6 +521,7 @@ void webBegin(Settings& s, void (*saved)()) {
   route("/api/logout", HTTP_POST, handleLogout, false);
   route("/api/password", HTTP_POST, handlePassword);
   route("/api/state", HTTP_GET, handleState);
+  route("/api/designs.png", HTTP_GET, handleDesigns);
   route("/api/settings", HTTP_GET, handleGetSettings);
   route("/api/settings", HTTP_POST, handlePostSettings);
   route("/api/preview", HTTP_POST, handlePreview);

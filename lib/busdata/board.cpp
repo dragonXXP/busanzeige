@@ -15,6 +15,7 @@ static uint32_t keyOf(const Departure& d, const char* dest) {
 static void fillRow(BoardRow& r, const Departure& d, const Settings& s, int walk, Secs now) {
   r.key = keyOf(d, d.dest);
   r.car = carFor(s, d.line, d.kind, d.op);
+  r.kind = d.kind;
   const Secs left = effective(d) - now;
   copyStr(r.line, d.line, sizeof r.line);
   copyStr(r.dest, d.dest, sizeof r.dest);

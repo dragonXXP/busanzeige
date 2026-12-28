@@ -45,6 +45,7 @@ static void glide(const Board& next, const Settings& s) {
 }
 
 bool stageBusy() { return move != Move::NONE; }
+bool stageGliding() { return stageBusy() && !(move == Move::CAR && sceneRests(millis() - started)); }
 
 void stageStop() {
   move = Move::NONE;

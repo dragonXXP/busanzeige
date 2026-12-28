@@ -158,6 +158,7 @@ static int widthOf(JsonVariant v, int lo, int hi) {  // 0 = automatic
 static void readLook(JsonObject o, Look& out) {
   Look l;
   const char* design = o["design"] | "";
+  if (!strcmp(design, "bogestra")) design = "vrr";  // its name up to 1.26
   copyStr(l.design, themeExists(design) ? design : "", sizeof l.design);
   for (int i = 0; i < 3; i++)
     if (!strcmp(o["mode"] | "", MODES[i])) l.mode = Mode(i);

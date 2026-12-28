@@ -546,8 +546,12 @@ CarLayout carLayout(int rowH, int carW, int left, int right) {
   return l;
 }
 
+constexpr int ARRIVE = 1800, DOORS = 360, OPENED = ARRIVE + DOORS, CLOSE = 3700, GO = CLOSE + DOORS + 200, ABOARD = 2700, GONE = SCENE_MS - 250;
+constexpr int THERE = 2350;  // the passenger has reached the door
+
+bool sceneRests(uint32_t ms) { return ms >= uint32_t(THERE) && ms < uint32_t(CLOSE); }
+
 Scene sceneAt(uint32_t ms, const CarLayout& l, const CarImage& car) {
-  constexpr int ARRIVE = 1800, DOORS = 360, OPENED = ARRIVE + DOORS, CLOSE = 3700, GO = CLOSE + DOORS + 200, ABOARD = 2700, GONE = SCENE_MS - 250;
   const int t = ms, w = car.w * l.scale;
   Scene s = {l.stopX, 0, false, 0, -1, false};
   if (t < ARRIVE) {  // brakes evenly until it stands
@@ -567,9 +571,9 @@ Scene sceneAt(uint32_t ms, const CarLayout& l, const CarImage& car) {
   s.boarded = t >= ABOARD;
   const int doorX = l.stopX + (car.door + 1) * l.scale;
   if (t >= 500 && t < ABOARD) {  // somebody hurries to catch it
-    const int from = 320, reach = 2350;
-    s.manX = t < reach ? from - (from - doorX) * (t - 500) / (reach - 500) : doorX;
-    s.manFrame = t < reach ? t / 110 % 2 : 2;
+    const int from = 320;
+    s.manX = t < THERE ? from - (from - doorX) * (t - 500) / (THERE - 500) : doorX;
+    s.manFrame = t < THERE ? t / 110 % 2 : 2;
   }
   s.over = t >= int(SCENE_MS);
   return s;

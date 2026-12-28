@@ -161,6 +161,7 @@ void test_scene() {
     TEST_ASSERT_TRUE(c.x >= x);                       // never backwards
     TEST_ASSERT_TRUE(!c.open || c.x == l.stopX);      // doors only while it stands
     TEST_ASSERT_TRUE(c.x <= l.stopX || (!c.open && c.boarded));
+    TEST_ASSERT_TRUE(!sceneRests(t) || (c.x == l.stopX && c.manFrame != 0 && c.manFrame != 1 && c.open == DOOR_STEPS));
     TEST_ASSERT_TRUE(!boarded || c.boarded);
     TEST_ASSERT_TRUE(!c.boarded || boarded || c.open == DOOR_STEPS);  // gets in through an open door
     x = c.x, boarded = c.boarded, most = most > c.open ? most : c.open;

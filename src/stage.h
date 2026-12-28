@@ -6,6 +6,7 @@
 // repaint = something else was on the screen; still = nobody is watching, so no animation
 void stageShow(const Board& next, const Settings& s, const Upcoming& up, bool repaint, bool still = false);
 bool stageBusy();                      // something moves: hand in the next board when it is through
+bool stageGliding();                  // ... and a pause would be seen
 bool stageLoop(const Settings& s);     // paints the next frame; true = just finished, show the current state now
 void stageStop();                      // something else takes the screen
 void stagePlay();                      // lets the vehicle come right away, to try it out

@@ -94,14 +94,19 @@ summary{cursor:pointer;padding:8px 0;font-weight:600}
 .dirs .note{display:block;margin:2px 0 0}
 #cc{display:block;box-sizing:content-box;margin:0 auto 10px;padding:6px 10px;border-radius:8px;image-rendering:pixelated;max-width:calc(100% - 20px)}
 /* designs */
-.designs{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
-.design{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;padding:0;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
-.design i{display:block;font:600 13px/1 system-ui,sans-serif;background:var(--r);color:var(--i)}
-.design i>*{display:flex;justify-content:space-between;gap:6px;padding:7px 9px;white-space:nowrap}
-.design u{text-decoration:none;background:var(--h);color:var(--t);border-bottom:3px solid var(--s)}
-.design .led{font:700 14px/1 ui-monospace,Consolas,monospace;letter-spacing:-.5px;-webkit-mask:radial-gradient(#000 45%,#0009 72%) 0 0/2.5px 2.5px;mask:radial-gradient(#000 45%,#0009 72%) 0 0/2.5px 2.5px}
-.design b{display:block;padding:8px 9px;font-size:.88rem;line-height:1.25;font-weight:600}
+.designs{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:12px}
+#dOwn{grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr))}
+.design{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;padding:0;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.design i{display:block;aspect-ratio:4/3;background:var(--line) var(--pic) 0 var(--at)/100% auto}
+.design b{padding:9px 11px 0;font-size:.95rem;line-height:1.25;font-weight:700}
+.design span{padding:2px 11px 10px;font-size:.85rem;line-height:1.3;opacity:.75}
+#dNote:empty{display:none}
+#dNote{margin-bottom:10px}
+.design[aria-pressed=true] span{padding-right:96px}
 .design[aria-pressed=true]{border-color:var(--focus);box-shadow:0 0 0 2px var(--focus)}
+.design[aria-pressed=true]::after{content:"✓ Gewählt";position:absolute;bottom:10px;right:10px;padding:5px 9px;border-radius:99px;background:var(--focus);color:var(--card);font-size:.8rem;line-height:1;font-weight:700}
+#dMore{margin-top:14px}
+#dMore summary{padding:10px 0;font-weight:600;cursor:pointer}
 /* save bar, dialog */
 .bar{position:fixed;left:0;right:0;bottom:0;background:var(--ink);color:var(--card);padding:12px 16px calc(12px + env(safe-area-inset-bottom));z-index:9;transform:translateY(110%);visibility:hidden;transition:transform .18s,visibility .18s}
 .bar.on{transform:none;visibility:visible}
@@ -146,7 +151,12 @@ dialog::backdrop{background:#0005}
 </section>
 
 <section class="card"><h2>Aussehen</h2>
-  <div class="designs" id="designs"></div>
+  <div id="designs">
+    <h3 id="dNet"></h3>
+    <p class="note" id="dNote"></p>
+    <div class="designs" id="dOwn"></div>
+    <details id="dMore"><summary>Lieber wie in einer anderen Stadt</summary><div class="designs" id="dAll"></div></details>
+  </div>
   <h3>Hell oder dunkel</h3>
   <div class="seg" id="mode" style="width:fit-content"><button data-v="light">Hell</button><button data-v="dark">Dunkel</button><button data-v="auto">Nachts dunkel</button></div>
   <p class="note" id="modeNote"></p>
@@ -435,9 +445,14 @@ $('ownBtn').onclick=()=>{cfg.look.colors={};changed()};
 function drawLook(){
   const l=cfg.look,net=state.designs.find(d=>d.id===cfg.provider),now=state.designs.find(d=>d.id===l.design)||net;
   if(now){document.documentElement.style.setProperty('--brand',now.accent);document.documentElement.style.setProperty('--on',now.on);$('colsNote').hidden=now.heads;$('badgesNote').hidden=!now.plain}
-  const tile=(id,d,name)=>el('button',{className:'design',style:{'--h':d.head,'--t':d.text,'--s':d.stripe,'--r':d.row,'--i':d.ink},ariaPressed:String(l.design===id),onclick(){l.design=id;changed()}},
-    el('i',{ariaHidden:'true'},el('u',{textContent:'Rathaus'}),el('span',{className:d.dots?'led':''},el('span',{textContent:'3 Zoo'}),el('span',{textContent:d.when}))),el('b',{textContent:name}));
-  $('designs').replaceChildren(...(net?[tile('',net,'Passend zum Netz')]:[]),...state.designs.filter(d=>d!==net).sort((a,b)=>b.id.startsWith(cfg.provider+'-')-a.id.startsWith(cfg.provider+'-')).map(d=>tile(d.id,d,d.name)));
+  const cityOf=d=>(state.providers.find(p=>p.id===d.net)||{}).name,mine=state.designs.filter(d=>d.net===cfg.provider);
+  const tile=(d,title,text)=>el('button',{type:'button',className:'design',ariaPressed:String(d===now),onclick(){l.design=d===net?'':d.id;changed()}},
+    el('i',{ariaHidden:'true',style:d.pic===undefined?{}:{'--pic':`url(/api/designs.png?v=${state.version})`,'--at':100*d.pic/(state.pics-1)+'%'}}),el('b',{textContent:title}),el('span',{textContent:text}));
+  $('dNet').textContent=net?cityOf(net):'';
+  $('dNote').textContent=mine.length>1?'So sehen die Anzeigen dort wirklich aus. Tippe an, welche du möchtest.':'';
+  $('dOwn').replaceChildren(...mine.map(d=>tile(d,d.type,d.where)));
+  $('dAll').replaceChildren(...state.designs.filter(d=>d.net!==cfg.provider).map(d=>tile(d,cityOf(d)||d.type,cityOf(d)?d.type+', '+d.where:d.where)));
+  if(now&&now.net!==cfg.provider)$('dMore').open=true;
   [...$('mode').children].forEach(b=>b.ariaPressed=String(b.dataset.v===l.mode));
   $('modeNote').textContent=l.mode==='auto'?(l.night?`Dunkel von ${clock(l.nightFrom)} bis ${clock(l.nightTo)} Uhr.`:'Schalte unten den Nachtmodus ein, damit das wirkt.'):'';
   const w=v=>v?v+' px':'auto';
