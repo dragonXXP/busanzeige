@@ -22,6 +22,8 @@ int newYear(const LocalTime& t) {
   return t.month == 1 && t.day <= 6 ? t.year : 0;
 }
 
+bool isSnowy(const LocalTime& t) { return clockSet(t) && ((t.month == 12 && t.day >= 23) || (t.month == 1 && t.day <= 11)); }
+
 bool isEaster(const LocalTime& t) {  // Gauss, as corrected by Lichtenberg
   const int k = t.year / 100, m = 15 + (3 * k + 3) / 4 - (8 * k + 13) / 25, s = 2 - (3 * k + 3) / 4, a = t.year % 19;
   const int d = (19 * a + m) % 30, r = (d + a / 11) / 29, og = 21 + d - r;

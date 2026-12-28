@@ -96,7 +96,9 @@ void test_title() {
   TEST_ASSERT_EQUAL_STRING("Marktplatz", b.title);
   TEST_ASSERT_EQUAL_STRING("16:00", b.clock);
   TEST_ASSERT_TRUE(b.festive);
-  fillTitle(b, s, berlinLocal(NOW + 3 * 86400));
+  fillTitle(b, s, berlinLocal(NOW + 18 * 86400));  // January 11
+  TEST_ASSERT_TRUE(b.festive);
+  fillTitle(b, s, berlinLocal(NOW + 19 * 86400));
   TEST_ASSERT_FALSE(b.festive);
   reset(2);
   fillTitle(b, s, berlinLocal(NOW));

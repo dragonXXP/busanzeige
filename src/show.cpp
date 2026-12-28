@@ -200,9 +200,9 @@ static void paintNewYear() {
     digits(n, W / 2, 105, 26 - int(part / 170), left <= 3000 ? 0xFFD34D : 0xFFFFFF, part > 750 ? int(1000 - part) : 256);
   } else {
     const float t = party.ms - party.countdown;
-    for (int i = 0; i < 40; i++) {
+    for (int i = 0; i * 430 < int(FIREWORKS_MS) - 3400; i++) {
       const float since = t - i * 430;
-      if (since >= 0 && since < 2600 && i * 430 < int(FIREWORKS_MS) - 3400) paintRocket(i, since);
+      if (since >= 0 && since < 2600) paintRocket(i, since);
     }
     if (party.year && t > 700) {
       char year[8];

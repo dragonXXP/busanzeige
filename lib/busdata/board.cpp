@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include "surprise.h"
 #include "vehicles.h"
 
 int goneAfter(const Settings& s) { return s.look.train ? GONE_AFTER - CAR_LEAD : GONE_AFTER; }
@@ -129,7 +130,7 @@ void shortenDest(char* dest, const char* stopName, const Settings& s) {
 
 void fillTitle(Board& b, const Settings& s, const LocalTime& t) {
   snprintf(b.clock, sizeof b.clock, "%02d:%02d", t.hour % 24, t.minute % 60);
-  b.festive = s.look.festive && t.month == 12 && t.day >= 24 && t.day <= 26;
+  b.festive = s.look.festive && isSnowy(t);
   const Stop* only = nullptr;
   int active = 0;
   for (int i = 0; i < s.count; i++)

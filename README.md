@@ -136,7 +136,7 @@ Die Vorschau malt die Anzeige selbst, mit denselben Daten und demselben Code wie
 - **Nachtmodus:** Zeitraum und Helligkeit wählbar, auch ganz aus.
 - **Ziele kürzen:** Die eigene Stadt fällt weg, aus „Erfurt, Messe“ wird „Messe“. Weitere Wörter sind möglich: Mit „Hamburg“ wird aus „Hamburg Airport“ „Airport“.
 - **Sichern:** Einstellungen als Datei herunterladen und wieder laden.
-- **Überraschungen:** Vom 24. bis 26. Dezember liegt Schnee auf der Titelzeile. Und dann sind da noch ein paar, die hier nicht verraten werden. Alles mit einem Schalter abschaltbar.
+- **Überraschungen:** Vom 23. Dezember bis 11. Januar liegt Schnee auf der Titelzeile. Und dann sind da noch ein paar, die hier nicht verraten werden. Alles mit einem Schalter abschaltbar.
 
 ![Zwei Haltestellen mit Fußweg, bei Nacht, LED-Tafel mit eigenen Linienfarben, drei Zeilen, acht Zeilen mit Schnee, klassischer Look](docs/bilder/varianten.png)
 

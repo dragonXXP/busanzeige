@@ -46,6 +46,18 @@ void test_secret_sign_fits_the_season() {
   TEST_ASSERT_EQUAL(int(Show::NEW_YEAR), int(showFor(at(2026, 7, 14))));
 }
 
+void test_snow() {
+  for (int day = 23; day <= 31; day++) TEST_ASSERT_TRUE(isSnowy(at(2026, 12, day)));
+  for (int day = 1; day <= 11; day++) TEST_ASSERT_TRUE(isSnowy(at(2027, 1, day)));
+  TEST_ASSERT_TRUE(isSnowy(at(2026, 12, 23, 0)));
+  TEST_ASSERT_TRUE(isSnowy(at(2027, 1, 11, 23, 59, 59)));
+  TEST_ASSERT_FALSE(isSnowy(at(2026, 12, 22, 23, 59, 59)));
+  TEST_ASSERT_FALSE(isSnowy(at(2027, 1, 12, 0)));
+  TEST_ASSERT_FALSE(isSnowy(at(2027, 2, 5)));
+  TEST_ASSERT_FALSE(isSnowy(at(2026, 11, 25)));
+  TEST_ASSERT_FALSE(isSnowy(at(1970, 1, 1, 1)));  // no clock yet
+}
+
 void test_easter() {
   static const int SUNDAYS[][3] = {{2024, 3, 31}, {2025, 4, 20}, {2026, 4, 5}, {2027, 3, 28}, {2028, 4, 16}, {2029, 4, 1}, {2030, 4, 21}, {2038, 4, 25}, {2049, 4, 18}, {2076, 4, 19}};
   static const int DAYS[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
@@ -114,6 +126,7 @@ int main() {
   RUN_TEST(test_when_it_starts);
   RUN_TEST(test_countdown_and_greeting);
   RUN_TEST(test_secret_sign_fits_the_season);
+  RUN_TEST(test_snow);
   RUN_TEST(test_easter);
   RUN_TEST(test_guests);
   RUN_TEST(test_pictures);
