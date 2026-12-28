@@ -92,7 +92,7 @@ Die komplette Firmware liegt hier. Sie läuft auf dem ESP32-2432S028R mit 2,8"-T
 | Sachsen | DVB Dresden, VVO Oberelbe, CVAG Chemnitz |
 | Thüringen | EVAG Erfurt, JNV Jena |
 
-Die Designs sind nach Fotos echter Tafeln gezeichnet. Welche das waren und wo es Kompromisse gibt, steht in [docs/anzeigen.md](docs/anzeigen.md). Offiziell sind sie nicht.
+Die Designs sind nach Fotos echter Tafeln gezeichnet, nur für Sylt fand sich keines. Welche es waren und wo es Kompromisse gibt, steht in [docs/anzeigen.md](docs/anzeigen.md). Offiziell sind sie nicht.
 
 > [!TIP]
 > Deine Region fehlt? Viele Netze lassen sich mit einer Zeile ergänzen, siehe [Neues Netz hinzufügen](#-für-entwickler).
