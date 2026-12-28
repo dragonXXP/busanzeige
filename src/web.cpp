@@ -11,6 +11,7 @@
 #include "ota.h"
 #include "provider.h"
 #include "session.h"
+#include "pace.h"
 #include "stage.h"
 #include "store.h"
 #include "themes.h"
@@ -190,7 +191,21 @@ static void handleState() {
     o["id"] = carAt(i).id;
     o["name"] = carAt(i).name;
   }
-  out["frameMs"] = stageFrameMs();  // to check from afar how smoothly it runs
+  // to check from afar how smoothly it runs
+  static const char* const MOVES[PACE_KINDS] = {"car", "rows", "sleigh", "newYear", "snow"};
+  for (int i = 0; i < PACE_KINDS; i++) {
+    const FrameStats& f = paceStats[i];
+    if (!f.frames) continue;
+    JsonObject o = out["frames"][MOVES[i]].to<JsonObject>();
+    o["n"] = f.frames, o["ms"] = f.ms, o["max"] = f.most, o["gap"] = f.gap, o["px"] = f.pixels;
+  }
+  JsonArray waits = out["pauses"].to<JsonArray>();
+  for (const Pause& p : pauses) {
+    if (!p.what) continue;
+    JsonObject o = waits.add<JsonObject>();
+    o["ago"] = (millis() - p.at) / 1000, o["ms"] = p.ms, o["what"] = p.what, o["loading"] = p.loading;
+  }
+  out["testing"] = paceTesting();
   out["heap"] = freeHeap(), out["heapMin"] = leastHeap(), out["heapBlock"] = largestBlock();
   sendJson(200, out);
 }
@@ -417,7 +432,9 @@ static void handleCar() {
 }
 
 static void handlePlay() {
-  stagePlay();
+  JsonDocument in;
+  if (readBody(in) && in["test"]) paceTest(constrain(in["test"].as<int>(), 10, 300) * 1000);
+  else stagePlay();
   sendResult(200);
 }
 

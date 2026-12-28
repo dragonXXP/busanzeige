@@ -3,6 +3,8 @@
 #include <cstring>
 #include <ctime>
 #include "display.h"
+#include "fetcher.h"
+#include "pace.h"
 #include "show.h"
 
 constexpr uint32_t ROW_MS = 420, STEP_MS = 70, FRAME_MS = 20, SNOW_MS = 100;
@@ -20,15 +22,16 @@ static bool trial = false, wish = false;  // somebody wants to see the vehicle n
 static bool secret = false;  // somebody found the secret sign
 static Guest guest = PERSON;
 static uint32_t countdown = 0;
-static uint32_t started = 0, painted = 0, length = 0, frames = 0, busyMs = 0;
-static int frameMs = 0;
+static uint32_t started = 0, painted = 0, length = 0, pixels = 0;
+static PaceRun run;
 
 static void start(Move m, uint32_t ms) {
   move = m;
   length = ms;
   started = millis();
   painted = started - FRAME_MS;
-  frames = busyMs = 0;
+  run = {};
+  pixels = pixelsSent;
 }
 
 static void glide(const Board& next, const Settings& s) {
@@ -37,11 +40,11 @@ static void glide(const Board& next, const Settings& s) {
   empty = taken;
   region = boardChanges(from, shown, s, empty);
   taken = -1;
+  forgetScreen();  // so whatever may have gone wrong on the way to the screen doesn't stay there
   start(Move::GLIDE, from.page != shown.page ? ROW_MS + 3 * STEP_MS : ROW_MS + STEP_MS * (region.last > region.first));
 }
 
 bool stageBusy() { return move != Move::NONE; }
-int stageFrameMs() { return frameMs; }
 
 void stageStop() {
   move = Move::NONE;
@@ -114,13 +117,28 @@ void stageShow(const Board& next, const Settings& s, const Upcoming& up, bool re
 void stagePlay() { wish = true; }
 void stageSurprise() { secret = true; }
 
+// The flakes fall on, whatever else moves. true = they are due
+static bool snowfall(const Settings& s, uint32_t now) {
+  static uint32_t last = 0;
+  static PaceRun snow;
+  const uint32_t step = now / SNOW_MS;
+  if (!shown.festive || !s.look.smooth || !s.look.head || step == last / SNOW_MS) return false;
+  if (now - last > 5000 || snow.frames >= 600) snow = {};  // it has just begun
+  else snow.add(now - last, 0), paceKeep(PACE_SNOW, snow, 0);
+  last = now;
+  snowTime(step % 8400);
+  return true;
+}
+
 static void drawFrame(const Settings& s, uint32_t now, uint32_t t) {
   if (move == Move::NEW_YEAR) return drawNewYear(s, t, countdown, newYear(berlinLocal(time(nullptr))), shown.n ? shown.rows[0].car : 0, shown.n ? shown.rows[0].line : "");
+  const bool flakes = snowfall(s, now);
   if (move == Move::SLEIGH) {
     if (t > 5600) copyStr(shown.title, "Frohe Weihnachten!", sizeof shown.title);  // left behind; the real title comes back by itself
     return drawSleigh(shown, s, t);
   }
   const Region car = {false, carRow, carRow};
+  if (flakes && !(move == Move::GLIDE && region.head)) drawSnow(shown, s);
   if (scrollStep(shown, now, true)) drawScroll(shown, s, move == Move::CAR ? &car : &region);  // the other rows don't wait
   if (move == Move::CAR) return drawCarScene(shown, s, carRow, t, guest);
   const float x = float(t) / length, e = x < 0.5f ? 4 * x * x * x : 1 - 4 * (1 - x) * (1 - x) * (1 - x);  // gently in and out
@@ -145,18 +163,18 @@ bool stageLoop(const Settings& s) {
       sendCar(0, s);
       return false;
     }
-    static uint32_t flakes = 0;
-    if (shown.festive && s.look.smooth && s.look.head && now - flakes >= SNOW_MS) flakes = now, drawSnow(shown, s, now / SNOW_MS % 8400);
+    if (snowfall(s, now)) drawSnow(shown, s);
+    static uint32_t tested = 0;
+    if (paceTesting() && taken < 0 && now - tested > SCENE_MS + 6000) tested = now, wish = true, fetcherNow();
     return false;
   }
   if (now - painted < FRAME_MS) return false;
+  const uint32_t t = min(now - started, length), gap = now - painted;
   painted = now;
-  const uint32_t t = min(now - started, length);
   drawFrame(s, now, t);
-  frames++, busyMs += millis() - now;
+  run.add(gap, millis() - now);
   if (t < length) return false;
-  frameMs = busyMs / frames;
-  Serial.printf("animation: %u frames, %d ms each\n", unsigned(frames), frameMs);
+  paceKeep(PaceKind(int(move) - 1), run, pixelsSent - pixels);
   const Move done = move;
   move = Move::NONE;
   if (done == Move::NEW_YEAR) drawBoard(shown, s);

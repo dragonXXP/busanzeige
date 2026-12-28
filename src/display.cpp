@@ -107,8 +107,20 @@ static void box(int x, int y, int w, int h, uint32_t c) {
 static void roundBox(int x, int y, int w, int h, int r, uint32_t c) {
   if (!outside(y, h)) band.fillRoundRect(x, y - bandY, w, h, r, ink(c));
 }
+static int capital(const uint8_t* font) {
+  u8f.setFont(font);
+  return u8f.getFontAscent();
+}
+struct Reach {
+  int up, down;  // from the baseline: up to the dots of a capital Ä, down to the tail of a g
+};
+static Reach reach(const uint8_t* font) {
+  const int cap = capital(font);
+  return {cap * 4 / 3 + 1, cap / 3 + 1};
+}
+static bool hidden(int y, const Reach& r) { return outside(y - r.up, r.up + r.down); }
 static void write(int x, int y, const uint8_t* font, uint32_t c, const char* s, bool right = false) {
-  if (!outside(y - 28, 38)) textAt(band, x, y - bandY, font, ink(c), s, right);
+  if (!hidden(y, reach(font))) textAt(band, x, y - bandY, font, ink(c), s, right);
 }
 static uint16_t mix565(uint16_t a, uint16_t b, int k) {  // k = share of a, 0..32
   auto part = [&](int sh, int mask) { return (((a >> sh & mask) * k + (b >> sh & mask) * (32 - k)) >> 5) << sh; };
@@ -121,12 +133,13 @@ static void writeLong(uint32_t key, int x, int room, int y, const uint8_t* font,
   const bool fits = width <= room + 4;  // there is a little air before the next column
   const int shift = live ? scroller.at(key, fits ? 0 : width, room) : 0;
   if (fits) return write(x, y, font, c, s);
-  if (room < 2 * SOFT || outside(y - 28, 38)) return;
+  const Reach r = reach(font);
+  if (room < 2 * SOFT || hidden(y, r)) return;
   band.setViewport(x, 0, room, BAND_H, false);
   write(x - shift, y, font, c, s);
   band.resetViewport();
   const uint16_t back = rgb565(bg), back2 = rgb565(bg2);
-  for (int row = max(y - 28 - bandY, 0); row < min(y + 2 - bandY, BAND_H); row++)
+  for (int row = max(y - r.up - bandY, 0); row < min(y + r.down - bandY, BAND_H); row++)
     for (int i = 0; i < SOFT; i++)
       for (int side = 0; side < 2; side++) {
         if (side ? shift >= width - room : !shift) continue;
@@ -134,10 +147,6 @@ static void writeLong(uint32_t key, int x, int room, int y, const uint8_t* font,
         const uint16_t was = band.readPixel(at, row);
         if (was != back && was != back2) band.drawPixel(at, row, mix565(was, back, 32 * (i + 1) / (SOFT + 1)));
       }
-}
-static int capital(const uint8_t* font) {
-  u8f.setFont(font);
-  return u8f.getFontAscent();
 }
 
 struct Metrics {
@@ -219,32 +228,44 @@ static void paintRow(const Board& b, const BoardRow& r, const Settings& s, const
   if (r.stop < s.count && s.stops[r.stop].color) box(0, y, 5, h, s.stops[r.stop].color);
 
   // right block first, so the destination can stop before it
-  const uint8_t* fMin = BOLD[cancelled ? min(m.minSize, 3) : m.minSize];
-  const int minW = widthOf(fMin, r.mins);
-  int left = X_MIN_R - minW;
+  auto fontOf = [&](const BoardRow& q) { return BOLD[q.flags & ROW_CANCELLED ? min(m.minSize, 3) : m.minSize]; };
+  const uint8_t* fMin = fontOf(r);
+  const int minW = widthOf(fMin, r.mins), goW = widthOf(BOLD[1], "Los!");
+  auto edge = [&](const BoardRow& q) { return X_MIN_R - widthOf(fontOf(q), q.mins) - (q.flags & ROW_GO ? 13 + goW : 0); };
+  auto markW = [&](const BoardRow& q) { return *q.mark ? 6 + widthOf(REGULAR[1], q.mark) : 0; };
+  // what is old fades in the first half, what is new comes in the second; things make room before and close up afterwards
+  const float out = max(1 - 2 * e, 0.f), in = max(2 * e - 1, 0.f);
+  auto between = [&](int a, int b) { return a + int((b - a) * (b < a ? 1 - out : in)); };
   const int up = roll ? int((1 - e) * (h / 4)) : 0;  // the new number comes from below
-  if (roll && !go) {
-    const uint8_t* fOld = BOLD[was->flags & ROW_CANCELLED ? min(m.minSize, 3) : m.minSize];
-    dim(max(1 - 2 * e, 0.f));
+  const bool goes = go && was && !(was->flags & ROW_GO);
+  if (goes || (roll && !go)) {
+    const uint8_t* fOld = fontOf(*was);
+    dim(out);
     if (fade) write(X_MIN_R, base(fOld) - int(e * (h / 4)), fOld, p.text, was->mins, true);
   }
   if (go) {
     const int ph = min(capital(fMin) + 12, m.rowH - 4);
-    if (was && !(was->flags & ROW_GO)) dim(e);
-    roundBox(left - 7, mid - ph / 2, minW + 13, ph, 5, p.go);
-    write(X_MIN_R, base(fMin), fMin, 0xFFFFFF, r.mins, true);
-    left -= 13;
-    write(left, base(BOLD[1]), BOLD[1], p.go, "Los!", true);
-    left -= widthOf(BOLD[1], "Los!");
+    if (goes) dim(in);
+    if (fade) {
+      roundBox(X_MIN_R - minW - 7, mid - ph / 2, minW + 13, ph, 5, p.go);
+      write(X_MIN_R, base(fMin), fMin, 0xFFFFFF, r.mins, true);
+      write(X_MIN_R - minW - 13, base(BOLD[1]), BOLD[1], p.go, "Los!", true);
+    }
   } else {
-    if (roll) dim(max(2 * e - 1, 0.f));
+    if (roll) dim(in);
     if (fade) write(X_MIN_R, base(fMin) + up, fMin, cancelled ? p.late : missed || !(r.flags & ROW_LIVE) || b.status != BoardStatus::OK ? p.muted : p.text, r.mins, true);
   }
   fade = solid;
-  if (*r.mark) {
-    write(left - 6, base(REGULAR[1]), REGULAR[1], missed ? p.muted : p.late, r.mark, true);
-    left -= 6 + widthOf(REGULAR[1], r.mark);
+  const bool other = was && strcmp(was->mark, r.mark), slides = roll || other || (was && was->flags != r.flags);
+  int left = slides ? between(edge(*was), edge(r)) : edge(r);
+  const char* mark = r.mark;
+  if (other) {
+    dim(max(out, in));
+    if (e < 0.5f) mark = was->mark;
   }
+  if (*mark && fade) write(left - 6, base(REGULAR[1]), REGULAR[1], missed ? p.muted : p.late, mark, true);
+  fade = solid;
+  left -= slides ? between(markW(*was), markW(r)) : markW(r);
   if (s.look.minW) left = min(left, m.xMin);
 
   char line[sizeof r.line];
@@ -386,8 +407,7 @@ static void paint(const Board& b, const Settings& s, BandSink sink, const Motion
   }
   if (live) onScreen = m;
   for (bandY = from; bandY < to; bandY += BAND_H) {
-    band.fillSprite(rgb565(p.row1));
-    for (int i = 0; i < s.look.rows; i++) paintStripe(s, p, m, i);
+    for (int i = 0; i < s.look.rows; i++) paintStripe(s, p, m, i);  // stripes, headings and header cover everything
     if (mo) paintMoving(b, s, t, p, m, *mo);
     else
       for (int i = 0; i < b.n; i++) paintRow(b, b.rows[i], s, t, p, m, m.rowY + i * m.rowH);
@@ -400,16 +420,69 @@ static void paint(const Board& b, const Settings& s, BandSink sink, const Motion
   u8f.begin(tft);
 }
 
-static void toScreen(TFT_eSprite& g, int y, int h) { g.pushSprite(0, y, 0, 0, W, h); }
+// Sending takes most of the time of a picture. So the screen is divided into cells, each with a number that stands for its content, and only
+// those that differ from the last picture are sent.
+constexpr int CELL_W = 32, CELL_H = 8;
+static uint32_t cells[H / CELL_H][W / CELL_W];  // 0 = unknown
+uint32_t pixelsSent = 0;
+
+void forgetScreen() { memset(cells, 0, sizeof cells); }
+
+static uint32_t cellSum(const uint16_t* px) {
+  uint32_t sum = 1;
+  for (int row = 0; row < CELL_H; row++, px += W) {
+    const uint32_t* two = reinterpret_cast<const uint32_t*>(px);
+    for (int i = 0; i < CELL_W / 2; i++) sum = (sum ^ two[i]) * 0x9E3779B1u, sum ^= sum >> 15;
+  }
+  return sum ? sum : 1;
+}
+
+static void send(int x, int y, int w, int h) {  // this part of the band, in screen coordinates
+  const uint16_t* px = static_cast<const uint16_t*>(band.getPointer());
+  tft.startWrite();
+  for (int cy = y / CELL_H; cy * CELL_H < y + h; cy++) {
+    const int top = max(y, cy * CELL_H), bottom = min(y + h, (cy + 1) * CELL_H);
+    int from = -1;  // cells from here on wait to be sent together
+    for (int cx = x / CELL_W;; cx++) {
+      const bool end = cx * CELL_W >= x + w;
+      bool differs = false;
+      if (!end) {
+        const bool whole = bottom - top == CELL_H && cx * CELL_W >= x && (cx + 1) * CELL_W <= x + w;
+        const uint32_t sum = whole ? cellSum(px + (top - bandY) * W + cx * CELL_W) : 0;
+        differs = !sum || sum != cells[cy][cx];
+        cells[cy][cx] = sum;
+      }
+      if (differs && from < 0) from = cx;
+      if (!differs && from >= 0) {
+        const int left = max(x, from * CELL_W), width = min(x + w, cx * CELL_W) - left;
+        tft.setAddrWindow(left, top, width, bottom - top);
+        for (int row = top; row < bottom; row++) tft.pushPixels(px + (row - bandY) * W + left, width);
+        pixelsSent += width * (bottom - top);
+        from = -1;
+      }
+      if (end) break;
+    }
+  }
+  tft.endWrite();
+}
+static void toScreen(TFT_eSprite&, int y, int h) { send(0, y, W, h); }
 
 void paintBoard(const Board& b, const Settings& s, BandSink sink) { live = false, paint(b, s, sink, nullptr, 0, H); }
-static void repaint(const Board& b, const Settings& s, const Motion* mo, int from, int to) { live = true, paint(b, s, toScreen, mo, from, to); }
-void drawBoard(const Board& b, const Settings& s) { repaint(b, s, nullptr, 0, H); }
+static void repaint(const Board& b, const Settings& s, const Motion* mo, int from, int to) {
+  live = true;
+  paint(b, s, toScreen, mo, from - from % CELL_H, to);  // whole cells
+}
+void drawBoard(const Board& b, const Settings& s) {
+  forgetScreen();
+  repaint(b, s, nullptr, 0, H);
+}
 
 static bool led = false;  // everything painted over the board stays amber there
 void drawBands(const Board* b, const Settings& s, uint8_t bands, void (*extra)()) {
   over = extra;
   led = !themeFor(s).lines;
+  static int snowed = 0;
+  if (b && b->festive && snowStep != snowed) snowed = snowStep, bands |= 1;  // it goes on snowing in the title bar
   for (int i = 0; i < H / BAND_H; i++) {
     if (!(bands >> i & 1)) continue;
     if (b) {
@@ -452,8 +525,8 @@ void drawMotion(const Board& b, const Settings& s, const Motion& mo, const Regio
   }
 }
 
-void drawSnow(const Board& b, const Settings& s, int step) {
-  snowStep = step;
+void snowTime(int step) { snowStep = step; }
+void drawSnow(const Board& b, const Settings& s) {
   repaint(b, s, nullptr, 0, HEAD_H);
 }
 
@@ -482,7 +555,7 @@ void drawScroll(const Board& b, const Settings& s, const Region* painted) {
     bandY = mid - h / 2;
     box(m.xDest, bandY, room, h, stripeColor(p, i));
     paintDest(b.rows[i], s, p, m, mid, room, stripeColor(p, i));
-    band.pushSprite(m.xDest, bandY, m.xDest, 0, room, h);
+    send(m.xDest, bandY, room, h);
   }
   u8f.begin(tft);
 }

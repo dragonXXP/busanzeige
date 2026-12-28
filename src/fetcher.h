@@ -6,6 +6,8 @@
 void fetcherBegin();
 void fetcherConfigure(const Settings& s);  // after every change; loads again if stops or lines changed
 void fetcherPause(bool on);                // while something moves on the screen
+void fetcherNow();                         // load right away
+bool fetcherLoading();                     // at this moment
 void fetcherScreen(bool off);              // screen off = ask rarely; on again = ask now
 // One buffer for everything that runs in the main loop (board, preview, line list); each of them needs it only briefly.
 constexpr int SCRATCH = 100;

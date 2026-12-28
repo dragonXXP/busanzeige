@@ -34,6 +34,16 @@ void test_catalogue() {  // every vehicle can be saved, fits its picture and has
       }
     }
     TEST_ASSERT_TRUE_MESSAGE(inside >= 20, c.id);
+    int special[INKS] = {};  // whatever is drawn has a colour, whatever has a colour is drawn
+    for (int r = 0; r < CAR_H; r++)
+      for (int x = 0; x < CAR_W; x++) special[img.px[r][x]]++;
+    TEST_ASSERT_TRUE_MESSAGE(!special[RIM] == !c.more.rim, c.id);
+    TEST_ASSERT_TRUE_MESSAGE(!special[PANEL] == !c.more.panel, c.id);
+    if (strchr("YV", *c.plan)) continue;
+    TEST_ASSERT_TRUE_MESSAGE(special[TRIM] && special[BELT] && special[SILL], c.id);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(c.more.trim ? c.more.trim : c.body, inkColor(c, TRIM, 1, false, false), c.id);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(c.more.chin ? c.more.chin : c.body, inkColor(c, CHIN, 1, false, false), c.id);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(c.more.mark ? c.more.mark : c.door, inkColor(c, MARK, 1, false, false), c.id);
   }
   TEST_ASSERT_EQUAL(-1, carIndex("gibt es nicht"));
   TEST_ASSERT_EQUAL(-1, carIndex(nullptr));
@@ -72,7 +82,30 @@ void test_karlsruhe() {
   TEST_ASSERT_EQUAL_STRING("gt6n", carOf("kvv", "5", Kind::TRAM));
   TEST_ASSERT_EQUAL_STRING("et2010", carOf("kvv", "S 4", Kind::TRAM, "AVG"));
   TEST_ASSERT_EQUAL_STRING("vbk-bus", carOf("kvv", "S2", Kind::BUS, "VBK"));  // rail replacement
-  TEST_ASSERT_EQUAL_STRING("white-train", carOf("kvv", "RE73", Kind::TRAIN));
+  TEST_ASSERT_EQUAL_STRING("et2010", carOf("kvv", "S7", Kind::TRAM, "AVG"));  // since December 2026 also to Baden-Baden, formerly S71
+  TEST_ASSERT_EQUAL_STRING("gt8m", carOf("kvv", "S8", Kind::TRAM, "AVG"));
+  TEST_ASSERT_EQUAL_STRING("bwegt", carOf("kvv", "RE73", Kind::TRAIN));
+  TEST_ASSERT_EQUAL_STRING("bwegt", carOf("kvv", "RE7", Kind::TRAIN, "DB Regio AG"));
+  TEST_ASSERT_EQUAL_STRING("ice", carOf("kvv", "72", Kind::FAST, "DBFV"));
+}
+void test_rhine_ruhr() {
+  TEST_ASSERT_EQUAL_STRING("tango", carOf("vrr", "U35", Kind::METRO, "BGSU"));
+  TEST_ASSERT_EQUAL_STRING("variobahn", carOf("vrr", "302", Kind::TRAM, "BGST"));
+  TEST_ASSERT_EQUAL_STRING("b-wagen", carOf("vrr", "U47", Kind::METRO, "DSW"));
+  TEST_ASSERT_EQUAL_STRING("ngt8", carOf("vrr", "U43", Kind::METRO, "DSW"));
+  TEST_ASSERT_EQUAL_STRING("bogestra-bus", carOf("vrr", "U43", Kind::BUS, "DSW"));  // rail replacement
+  TEST_ASSERT_EQUAL_STRING("hf6", carOf("vrr", "U79", Kind::METRO, "RBG"));
+  TEST_ASSERT_EQUAL_STRING("nf8", carOf("vrr", "U71", Kind::METRO, "RBG"));
+  TEST_ASSERT_EQUAL_STRING("nf8", carOf("vrr", "706", Kind::TRAM, "RBG"));
+  TEST_ASSERT_EQUAL_STRING("rheinbahn-bus", carOf("vrr", "835", Kind::BUS, "RBG"));
+  TEST_ASSERT_EQUAL_STRING("b-wagen", carOf("vrr", "U79", Kind::METRO, "DVG"));
+  TEST_ASSERT_EQUAL_STRING("dvg", carOf("vrr", "901", Kind::TRAM, "DVG"));
+  TEST_ASSERT_EQUAL_STRING("essen-u", carOf("ruhrbahn", "U11", Kind::METRO));
+  TEST_ASSERT_EQUAL_STRING("nf2", carOf("vrr", "107", Kind::TRAM, "EV-T"));
+  TEST_ASSERT_EQUAL_STRING("s-rhein-ruhr", carOf("vrr", "S1", Kind::SBAHN, "DBNW"));
+  TEST_ASSERT_EQUAL_STRING("db", carOf("rsvg", "S12", Kind::SBAHN, "DB"));  // Cologne's are red
+  TEST_ASSERT_EQUAL_STRING("bonn", carOf("rsvg", "66", Kind::TRAM));
+  TEST_ASSERT_EQUAL_STRING("rrx", carOf("vrr", "RE1", Kind::TRAIN, "NX"));
 }
 void test_other_networks() {
   TEST_ASSERT_EQUAL_STRING("schwebebahn", carOf("vrr", "60", Kind::HANGING, "WSW"));
@@ -141,6 +174,7 @@ int main() {
   RUN_TEST(test_passenger);
   RUN_TEST(test_kind);
   RUN_TEST(test_karlsruhe);
+  RUN_TEST(test_rhine_ruhr);
   RUN_TEST(test_other_networks);
   RUN_TEST(test_own_choice);
   RUN_TEST(test_layout);

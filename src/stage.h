@@ -10,4 +10,3 @@ bool stageLoop(const Settings& s);     // paints the next frame; true = just fin
 void stageStop();                      // something else takes the screen
 void stagePlay();                      // lets the vehicle come right away, to try it out
 void stageSurprise();                  // somebody found the secret sign
-int stageFrameMs();                    // how long a frame of the last animation took on average, 0 = none yet

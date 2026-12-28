@@ -21,6 +21,15 @@ class TFT_eSPI {
     for (int j = max(y, 0); j < min(y + rh, h); j++)
       for (int i = max(x, left); i < min(min(x + rw, w), right); i++) px[j * w + i] = c;
   }
+  void startWrite() {}
+  void endWrite() {}
+  void setAddrWindow(int x, int y, int ww, int) { winX = atX = x, winW = ww, atY = y; }
+  void pushPixels(const void* data, uint32_t len) {
+    for (const uint16_t* p = static_cast<const uint16_t*>(data); len--; p++) {
+      if (atX >= 0 && atX < w && atY >= 0 && atY < h) px[atY * w + atX] = *p;
+      if (++atX == winX + winW) atX = winX, atY++;
+    }
+  }
   void drawPixel(int x, int y, uint16_t c) { fillRect(x, y, 1, 1, c); }
   void fillScreen(uint16_t c) { fillRect(0, 0, w, h, c); }
   void drawFastHLine(int x, int y, int len, uint16_t c) { fillRect(x, y, len, 1, c); }
@@ -40,6 +49,7 @@ class TFT_eSPI {
   }
 
  private:
+  int winX = 0, winW = 320, atX = 0, atY = 0;
   static int inset(int row, int rh, int r) {  // how far a rounded corner cuts into this row
     int d = r - min(row, rh - 1 - row);
     if (d <= 0) return 0;

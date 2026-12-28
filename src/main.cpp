@@ -7,6 +7,7 @@
 #include "display.h"
 #include "fetcher.h"
 #include "ota.h"
+#include "pace.h"
 #include "stage.h"
 #include "store.h"
 #include "touch.h"
@@ -81,6 +82,7 @@ static void showBoard() {
   total = fillRows(now, scratch, n, settings, t, page);
   if (page && !now.n) total = fillRows(now, scratch, n, settings, t, page = 0);
   fillTitle(now, settings, berlinLocal(t));
+  if (paceReport(now.title, sizeof now.title)) now.festive |= paceTesting();
   now.page = page;
   now.dark = dark;
   if (page) copyStr(now.title, "Danach", sizeof now.title);
@@ -117,6 +119,7 @@ static void showInfo() {
 
 void setup() {
   Serial.begin(115200);
+  vTaskPrioritySet(nullptr, 2);  // pictures first: whatever is loading meanwhile gets the time in between
   otaBootCheck();
 #ifdef CRASH_TEST
   abort();  // release test: proves the rollback
@@ -222,7 +225,10 @@ static void infoTapped(int x, int y) {
 
 void loop() {
   int x, y;
+  delay(1);  // the time in between
+  paceMark("loop");
   webLoop();
+  paceMark("web");
   updateBacklight();
   backlightLoop();
   if (state == State::WIFI_SETUP) {
@@ -246,10 +252,13 @@ void loop() {
   if (state == State::BOARD) {
     if (tapped) boardTapped(y);
     static uint32_t lastTick = 0;
+    paceMark("other");
     const bool done = state == State::BOARD && stageLoop(settings);
+    paceMark("picture");
     if (state == State::BOARD && (tapped || done || repaint || millis() - lastTick >= 500)) {
       lastTick = millis();
       showBoard();
+      paceMark("board");
     }
   } else {
     if (tapped) infoTapped(x, y);
@@ -258,6 +267,7 @@ void loop() {
       repaint = true;
     }
   }
+  if (state != State::BOARD) paceMark(nullptr);
   if (found) stageSurprise();  // after the board is back
   fetcherPause(stageBusy());
 }

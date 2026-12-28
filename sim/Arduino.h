@@ -59,6 +59,7 @@ uint32_t millis();
 void delay(uint32_t ms);
 void configTzTime(const char* tz, const char* server, const char* server2);
 inline int uxTaskGetStackHighWaterMark(void*) { return 0; }
+inline void vTaskPrioritySet(void*, int) {}
 inline void xTaskCreatePinnedToCore(void (*f)(void*), const char*, int, void* arg, int, void*, int) { std::thread(f, arg).detach(); }
 inline void ledcSetup(int, int, int) {}
 inline void ledcAttachPin(int, int) {}

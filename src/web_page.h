@@ -526,7 +526,7 @@ section{background:var(--card);border-radius:14px;padding:18px}
 .note{color:var(--muted);font-size:.9rem;margin:8px 0 0}a{color:inherit}
 label{display:flex;align-items:center;gap:10px;font-weight:600;cursor:pointer}input{width:22px;height:22px}
 button{margin-top:12px;width:100%;font:700 1rem system-ui,sans-serif;padding:13px;border:0;border-radius:10px;background:var(--err);color:#fff;cursor:pointer}
-button:disabled{opacity:.5}#status{min-height:1.5em;margin:0;font-weight:600}
+button.plain{background:var(--ink);color:var(--card)}table{width:100%;border-collapse:collapse}td,th{text-align:right;padding:3px 0}td:first-child,th:first-child{text-align:left}button:disabled{opacity:.5}#status{min-height:1.5em;margin:0;font-weight:600}
 </style></head><body>
 <main>
 <h1>Einrichtung</h1>
@@ -536,6 +536,9 @@ button:disabled{opacity:.5}#status{min-height:1.5em;margin:0;font-weight:600}
 <section><h2>Umzug oder Weitergabe</h2>
 <p class="note">Löscht die WLAN-Zugangsdaten und startet neu. Danach zeigt das Display die WLAN-Liste. Haltestellen, Aussehen und Passwort bleiben erhalten.</p>
 <button id="forget">WLAN löschen</button></section>
+<section><h2>Läuft alles flüssig?</h2>
+<p class="note">Eine Minute lang schneit es, Fahrzeuge kommen nacheinander und jedes Mal werden danach neue Abfahrten geladen. Das Display misst dabei die längste Pause zwischen zwei Bildern und zeigt sie im Titel.</p>
+<button id="test" class="plain">Eine Minute messen</button><div id="result" class="note"></div></section>
 <p id="status" role="status"></p>
 <p class="note"><a href="/">Zurück zu den Einstellungen</a></p>
 </main>
@@ -545,6 +548,16 @@ const $=id=>document.getElementById(id),post=(p,b)=>fetch(p,{method:'POST',heade
 $('invert').onchange=async e=>{if(!cfg)return;cfg.invert=e.target.checked;
   try{const r=await post('/api/settings',cfg);if(!r.ok)throw 0;$('status').textContent='Gespeichert.'}
   catch(_){$('status').textContent='Speichern fehlgeschlagen.'}};
+const MOVES={car:'Fahrzeug',rows:'Zeilen',snow:'Schnee',sleigh:'Weihnachten',newYear:'Silvester'},WAITS={web:'Webseite',picture:'Bild',board:'Tafel',loop:'Hintergrund',other:'Sonstiges'};
+async function report(){const s=await (await fetch('/api/state')).json(),f=s.frames||{},r=$('result');
+  r.innerHTML=(Object.keys(f).length?'<table><tr><th>Bewegung</th><th>Bilder</th><th>Malen</th><th>längste Pause</th></tr>'+Object.keys(f).map(k=>`<tr><td>${MOVES[k]}</td><td>${f[k].n}</td><td>${k=='snow'?'':f[k].ms+' ms'}</td><td>${f[k].gap} ms</td></tr>`).join('')+'</table>':'')+
+    (s.pauses.length?'<p>Zuletzt gewartet: '+s.pauses.sort((a,b)=>a.ago-b.ago).map(p=>`${p.ms} ms vor ${p.ago} s (${WAITS[p.what]}${p.loading?', beim Laden':''})`).join(', ')+'</p>':'')}
+report().catch(()=>{});
+$('test').onclick=async()=>{const b=$('test');b.disabled=true;$('result').textContent='';
+  try{const r=await post('/api/play',{test:60});if(!r.ok)throw 0;
+    for(let i=62;i;i--){b.textContent=`Misst noch ${i} s`;await new Promise(f=>setTimeout(f,1000))}
+    await report()}catch(e){$('result').textContent='Hat nicht geklappt.'}
+  b.textContent='Noch einmal messen';b.disabled=false};
 $('forget').onclick=async()=>{if(!confirm('WLAN wirklich löschen? Das Gerät ist danach nicht mehr im Netz.'))return;$('forget').disabled=true;
   try{const r=await post('/api/wifi/forget',{});if(!r.ok)throw 0;$('status').textContent='WLAN gelöscht. Das Gerät startet neu und zeigt die WLAN-Liste.'}
   catch(e){$('status').textContent='Fehlgeschlagen.';$('forget').disabled=false}};

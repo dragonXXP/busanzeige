@@ -9,8 +9,17 @@ struct Car {
   const char* id;    // saved in the settings
   const char* name;
   const char* plan;  // from tail to nose, see drawCar()
-  uint32_t body, low, band, front, door;  // low = skirt, band = between the windows, front = around the windscreen
+  uint32_t body, low, band, front, door;  // low = skirt, band = between the windows, front = the windscreen and what is black around it
   uint32_t roof;
+  struct {  // stripes and frames that only some have, 0 = nothing special there
+    uint32_t trim;   // line above the windows
+    uint32_t belt;   // right below the windows
+    uint32_t sill;   // above the skirt
+    uint32_t rim;    // frame around the windscreen
+    uint32_t chin;   // below the windscreen
+    uint32_t mark;   // on the doors
+    uint32_t panel;  // field behind the cab
+  } more;
 };
 int carCount();
 const Car& carAt(int i);
@@ -28,6 +37,7 @@ constexpr int CAR_ROOF = 3;             // rows that may be left out when space 
 constexpr int DOOR_STEPS = 3;
 enum Ink : uint8_t {
   CLEAR, ROOF, BODY, SKIRT, BAND, FRONT, SHINE, GLASS, DOOR, DOOR_GLASS, INSIDE, UNDER, METAL, JOINT, LIGHT, TAIL, SIGN, SIGN_TEXT,
+  TRIM, BELT, SILL, RIM, CHIN, MARK, PANEL,
   SKIN, HAIR, SHIRT, TROUSERS, WATER, FOAM, GUEST_SKIN, GUEST_HAIR, GUEST_SHIRT, GUEST_TROUSERS, INKS  // those on the seats are ordinary people
 };
 struct CarImage {

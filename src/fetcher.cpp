@@ -21,7 +21,7 @@ static std::mutex lock;  // guards everything here
 static Settings cfg;
 static Cache cache[MAX_STOPS];
 static uint32_t generation = 0;
-static std::atomic<bool> paused(false);
+static std::atomic<bool> paused(false), loading(false);
 static bool kicked = true, screenOff = false, ever = false;
 
 static bool sameSource(const Settings& a, const Settings& b) {
@@ -45,6 +45,12 @@ void fetcherConfigure(const Settings& s) {
 }
 
 void fetcherPause(bool on) { paused = on; }
+bool fetcherLoading() { return loading; }
+
+void fetcherNow() {
+  std::lock_guard<std::mutex> l(lock);
+  kicked = true;
+}
 
 void fetcherScreen(bool off) {
   std::lock_guard<std::mutex> l(lock);
@@ -108,7 +114,9 @@ static void run(void*) {
       gen = generation;
     }
     last = millis();
+    loading = true;
     failures = loadAll(s, gen, min(s.look.rows * 2, PER_STOP)) ? 0 : failures + 1;
+    loading = false;
     int stops = 0;
     Secs next = 3600;
     std::lock_guard<std::mutex> l(lock);
@@ -127,7 +135,7 @@ static void run(void*) {
 
 void fetcherBegin() {
   for (Cache& c : cache) c.limit = LIMIT_START;
-  xTaskCreatePinnedToCore(run, "fetch", 12288, nullptr, 1, nullptr, 1);  // shares core 1 with the main loop: on core 0 a long TLS handshake could trip the idle watchdog
+  xTaskCreatePinnedToCore(run, "fetch", 12288, nullptr, 1, nullptr, 1);  // on core 0 a long TLS handshake could trip the idle watchdog. It shares core 1 with the main loop, which goes first
 }
 
 int fetcherBoard(const Settings& s, Secs now, Departure* out, int max, BoardStatus& status) {

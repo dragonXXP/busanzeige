@@ -33,6 +33,8 @@ void* workMemory();
 using BandSink = void (*)(TFT_eSprite& band, int y, int h);
 void paintBoard(const Board& b, const Settings& s, BandSink sink);
 void drawBoard(const Board& b, const Settings& s);
+void forgetScreen();         // the next picture is sent as a whole, even where nothing seems to have changed
+extern uint32_t pixelsSent;  // since the start
 
 struct Motion {  // a moment on the way from one board to the next
   const Board& from;
@@ -47,7 +49,8 @@ struct Region {  // what differs between two boards
 Region boardChanges(const Board& a, const Board& b, const Settings& s, int taken);
 void drawMotion(const Board& b, const Settings& s, const Motion& m, const Region& r);
 void drawCarScene(const Board& b, const Settings& s, int row, uint32_t ms, Guest guest);  // the vehicle stops in that row
-void drawSnow(const Board& b, const Settings& s, int step);
+void snowTime(int step);  // how far the flakes have come, in everything that is painted from now on
+void drawSnow(const Board& b, const Settings& s);
 // Texts that are too long. Everything painted on the screen shows them where they are at that moment.
 bool scrollStep(const Board& b, uint32_t now, bool moving);  // true = some have moved; moving = rows of the last board are still around
 void drawScroll(const Board& b, const Settings& s, const Region* painted = nullptr);  // only those, without what is painted anyway

@@ -51,63 +51,85 @@ uint8_t operatorOf(const char* code, const char* name) {
 //   | flat tail   ( modern tail   { older tail   [ high-floor tail   b bus tail   m metro tail   t train tail
 //   ) modern nose } older nose    ] high-floor nose   > bus nose   M metro nose   T train nose   I ICE nose   s suspended nose
 //   w window  W two windows  D double door  d single door  J joint  X line number  o bogie here  O bus wheel here  P pantograph here
-//   Y a ferry, V a van (complete pictures)
-constexpr uint32_t DARK = 0x20262B;
+//   r coloured field behind the cab   Y a ferry, V a van (complete pictures)
+constexpr uint32_t DARK = 0x20262B, SMOKED = 0x3A4046;  // windscreens and black window bands, dark doors
 static const char LONG_ONEWAY[] = "|wDoDwPJwDowJwDoDwX)";  // 37 m, doors on one side only
 static const char LONG_TRAM[] = "(oDwJwDoPJwDwJwDoX)";
 static const char MID_TRAM[] = "(owDwJwDowPwJwDwoX)";
 static const char HIGH_TRAM[] = "[owDwowPDJoJwDwowDwoX]";
+static const char B_CAR[] = "[oDwowDwJoJwDwoPwDwoX]";
 static const char BUS[] = "bOwDwwDwOX>";
 static const char LONG_BUS[] = "bwOwDwJwDwOwwDwOX>";
 static const char METRO[] = "mowDwDwoJowDwDwoXM";
 static const char TRAIN[] = "toDwwJowPDwJowwDoXT";
 
+// Colours after photos, as the vehicles looked at the end of 2026
 static const Car CARS[] = {
-    {"net2012", "NET 2012 (Citylink)", LONG_ONEWAY, 0xFBBF12, 0xD3202A, DARK, DARK, 0xFBBF12, 0xC9CDCF},
-    {"gt8n", "GT8-70D/N", "{oDwJwDwPJoJwDwJwDoX}", 0xF7C81E, 0xE3AE0C, DARK, DARK, 0xF7C81E, 0x8D9499},
-    {"gt6n", "GT6-70D/N", "{owDwPJwoDwJwDwoX}", 0xF7C81E, 0xE3AE0C, DARK, DARK, 0xF7C81E, 0x8D9499},
-    {"gt8c", "GT8-100C/2S", HIGH_TRAM, 0xFBB615, 0xCE2029, 0xFBB615, 0xCE2029, 0xF3E9CF, 0xB9BFC2},
-    {"gt8m", "GT8-100D/2S-M", HIGH_TRAM, 0xFBB615, 0xCE2029, 0xFBB615, DARK, 0xFBB615, 0xB9BFC2},
-    {"et2010", "ET 2010 (Flexity Swift)", LONG_TRAM, 0xF9A01B, 0xD3202A, DARK, DARK, 0xF9A01B, 0xA9AFB3},
-    {"vbk-bus", "Bus der VBK", BUS, 0xDDE0E2, 0x8E959A, DARK, DARK, 0x59626A, 0xDDE0E2},
-    {"dvb-tram", "Straßenbahn Dresden (NGT)", LONG_TRAM, 0xFDC300, 0x4A4F54, DARK, DARK, 0xFDC300, 0x4A4F54},
-    {"dvb-bus", "Bus Dresden", LONG_BUS, 0xFDC300, 0xE0A800, DARK, DARK, 0x3A4046, 0xFDC300},
-    {"cvag-tram", "ForCity Classic Chemnitz", LONG_TRAM, 0x3AA5DC, 0x2583B8, DARK, DARK, 0xE8EDF0, 0xE8EDF0},
-    {"cvag-bus", "Bus Chemnitz", LONG_BUS, 0x4C9FE0, 0x2F7FC2, DARK, DARK, 0x3A4046, 0xFFD000},
-    {"c-bahn", "Chemnitz Bahn (Citylink)", LONG_TRAM, 0xDCE1E5, 0xCF1A2C, DARK, 0xCF1A2C, 0xCF1A2C, 0xBDC3C7},
-    {"nf2", "Straßenbahn Essen (NF2)", MID_TRAM, 0xFFD400, 0xE8B900, DARK, DARK, 0xFFD400, 0xE8B900},
-    {"variobahn", "Variobahn Bochum", MID_TRAM, 0xDDE3E8, 0x2D7FC1, DARK, 0xDDE3E8, 0xDDE3E8, 0xBFC5C9},
-    {"nf8", "Straßenbahn Düsseldorf (NF)", MID_TRAM, 0xC9CED2, 0x9FA6AB, DARK, DARK, 0xE2001A, 0xAEB5BA},
-    {"b-wagen", "Stadtbahnwagen B", "[oDwowDwJoJwDwoPwDwoX]", 0xE0E4E7, 0xD3202A, 0xE0E4E7, 0xE0E4E7, 0xD3202A, 0xB9BFC2},
-    {"bonn", "Stadtbahn Bonn", "[oDwowDwJoJwDwoPwDwoX]", 0xBFD9A6, 0x2E7D4F, 0xBFD9A6, 0xBFD9A6, 0xBFD9A6, 0xB9BFC2},
-    {"dvg", "Straßenbahn Duisburg", HIGH_TRAM, 0xEFE6D2, 0xB3202C, 0xB3202C, 0xB3202C, 0xEFE6D2, 0xB9BFC2},
-    {"schwebebahn", "Schwebebahn Wuppertal", "SwDwwJwDwDwJwDwXs", 0x9CCBE8, 0x3D6E96, DARK, DARK, 0x9CCBE8, 0x6F93AC},
-    {"tramlink", "Tramlink Erfurt", MID_TRAM, 0xE0E4E7, 0xB9BFC4, DARK, 0xC8102E, 0xC8102E, 0xC8102E},
-    {"lichtbahn", "Lichtbahn Jena", LONG_TRAM, 0xDCE1E5, 0x2566AE, DARK, DARK, 0xE8772E, 0x2566AE},
-    {"flexity", "Flexity Berlin", LONG_TRAM, 0xF6D615, 0xE0BC00, DARK, DARK, 0xF6D615, 0xE9ECEE},
-    {"bvg-u", "U-Bahn Berlin", METRO, 0xF6D615, 0xE0BC00, 0xF6D615, DARK, 0xF6D615, 0xC9B010},
-    {"s-berlin", "S-Bahn Berlin (483/484)", "mowDwDwoJowDwDwoXM", 0xE9C77B, 0xA6192E, 0xE9C77B, DARK, 0xA6192E, 0x8D9499},
-    {"bvg-bus", "Bus Berlin", LONG_BUS, 0xF6D615, 0xE0BC00, DARK, DARK, 0x3A4046, 0xF6D615},
-    {"kvg-bus", "Bus Kiel", LONG_BUS, 0xDFE3E6, 0xC10A27, DARK, DARK, 0x3A4046, 0xC10A27},
-    {"svg-bus", "Bus Sylt", LONG_BUS, 0x39B3BE, 0xD5DBDF, DARK, DARK, 0x3A4046, 0x39B3BE},
-    {"hha-u", "U-Bahn Hamburg (DT5)", METRO, 0xC6CCD0, 0xA9B0B5, 0xC6CCD0, 0xD8232E, 0xD8232E, 0xD8232E},
-    {"s-hamburg", "S-Bahn Hamburg (490)", "mowDwDwoJowDwDwoXM", 0xD8232E, 0xB51C26, 0xD8232E, DARK, 0xF2F4F5, 0xECEFF1},
-    {"hha-bus", "Bus Hamburg (Hochbahn)", LONG_BUS, 0xECEFF1, 0xD8232E, DARK, DARK, 0x3A4046, 0xECEFF1},
-    {"vhh-bus", "Bus Hamburg (VHH)", LONG_BUS, 0xB9C0C5, 0x9AA2A8, DARK, 0xD8232E, 0x3A4046, 0xB9C0C5},
-    {"rsvg-bus", "Bus Rhein-Sieg", BUS, 0xDFE3E6, 0x12877F, DARK, 0x12877F, 0x3A4046, 0xC3CACF},
-    {"yellow-bus", "Bus, gelb", BUS, 0xFFD400, 0xE0B400, DARK, DARK, 0x3A4046, 0xFFD400},
-    {"red-bus", "Bus, rot", BUS, 0xD8232E, 0xA8151F, DARK, DARK, 0x3A4046, 0xC9CED2},
-    {"blue-bus", "Bus, blau", BUS, 0x2C8FDB, 0x1D6FB0, DARK, DARK, 0x3A4046, 0x2C8FDB},
-    {"white-bus", "Bus, weiß", BUS, 0xDCE1E5, 0x98A1A8, DARK, DARK, 0x3A4046, 0xC3CACF},
-    {"db", "Nahverkehrszug, rot", TRAIN, 0xE2001A, 0xB4BBC0, DARK, DARK, 0xF2F4F5, 0x8D9499},
-    {"rrx", "RRX (Desiro HC)", TRAIN, 0xC3C8CB, 0x5C646B, DARK, DARK, 0xF07D00, 0x8D9499},
-    {"erixx", "erixx (FLIRT Akku)", TRAIN, 0x1FA8C9, 0x0E4C8A, DARK, DARK, 0xE8EDF0, 0x0E4C8A},
-    {"white-train", "Nahverkehrszug, weiß", TRAIN, 0xDCE1E5, 0x2E6FB7, DARK, DARK, 0x2E6FB7, 0x8D9499},
-    {"ice", "ICE", "iowdwJowwwPJowdwoI", 0xE1E5E8, 0xB0B8BD, DARK, DARK, 0xE1E5E8, 0xB0B8BD},
-    {"flix", "FlixTrain", "towdwwJowwPwdwJowwwoT", 0x73D700, 0x4E9A00, 0x73D700, DARK, 0x73D700, 0x4E9A00},
-    {"tram", "Straßenbahn", MID_TRAM, 0xDDE2E5, 0xD3202A, DARK, DARK, 0xDDE2E5, 0xB9BFC2},
-    {"ferry", "Fähre", "Y", 0xDDE3E8, 0x1F4E79, 0xDDE3E8, 0xDDE3E8, 0x1F4E79, 0xE2A100},
-    {"van", "Linientaxi", "V", 0xF3EFDF, 0xC9C3AE, DARK, DARK, 0xF3EFDF, 0xF3EFDF},
+    // Karlsruhe
+    {"net2012", "NET 2012 (Citylink)", LONG_ONEWAY, 0xFBBF12, 0xD3202A, DARK, DARK, SMOKED, 0x5A6268, {.rim = 0xFBBF12}},
+    {"gt8n", "GT8-70D/N", "{oDwJwDwPJoJwDwJwDoX}", 0xF5C82D, 0x5A6268, DARK, DARK, 0xF5C82D, 0x8D9499, {.trim = 0xCE2029}},
+    {"gt6n", "GT6-70D/N", "{owDwPJwoDwJwDwoX}", 0xF5C82D, 0x5A6268, DARK, DARK, 0xF5C82D, 0x8D9499, {.trim = 0xCE2029}},
+    {"gt8c", "GT8-100C/2S", HIGH_TRAM, 0xFBB615, 0xCE2029, 0xFBB615, DARK, 0xFBB615, 0x8D9499, {.trim = 0xCE2029}},
+    {"gt8m", "GT8-100D/2S-M", HIGH_TRAM, 0xFBB615, 0xCE2029, 0xFBB615, DARK, 0xFBB615, 0xB9BFC2, {.trim = 0xCE2029}},
+    {"et2010", "ET 2010 (Flexity Swift)", LONG_TRAM, 0xF9A01B, 0xD3202A, DARK, DARK, 0xF9A01B, 0x4A4F54, {}},
+    {"tramtrain", "TramTrain (TT-NF/2S)", "(oDwDwwJoPDowJwDwDwoX)", 0xFBBF12, 0x8E1B22, 0xFBBF12, DARK, SMOKED, 0x4A4F54, {}},
+    {"vbk-bus", "Bus der VBK", BUS, 0xDDE0E2, 0x8E959A, DARK, DARK, 0x59626A, 0xDDE0E2, {}},
+    {"bwegt", "bwegt-Regionalzug", TRAIN, 0xE4E8EB, 0x3A4046, DARK, DARK, 0xFFD400, 0x8D9499, {}},
+    // Dresden, Chemnitz
+    {"dvb-tram", "Straßenbahn Dresden (NGT)", LONG_TRAM, 0xFDC300, 0xE9B200, DARK, DARK, 0xFDC300, 0xE9B200, {}},
+    {"dvb-bus", "Bus Dresden", LONG_BUS, 0xFDC300, 0xE0A800, DARK, DARK, SMOKED, 0xFDC300, {}},
+    {"cvag-tram", "ForCity Classic Chemnitz", LONG_TRAM, 0x1F95D6, 0x1878B0, DARK, DARK, SMOKED, 0x9AA1A6, {.sill = 0xE8EDF0, .rim = 0xE8EDF0}},
+    {"cvag-bus", "Bus Chemnitz", LONG_BUS, 0x2F86D8, 0x2670B8, DARK, DARK, SMOKED, 0xFFD000, {}},
+    {"c-bahn", "Chemnitz Bahn (Citylink)", LONG_TRAM, 0xE4E8EB, 0xC3C9CD, DARK, DARK, SMOKED, 0x0B8A5A, {.trim = 0xCF1A2C, .rim = 0xCF1A2C, .chin = 0xCF1A2C}},
+    // Rhine and Ruhr
+    {"nf2", "Straßenbahn Essen (NF2)", MID_TRAM, 0xFFD400, 0xE8B900, DARK, DARK, 0xFFD400, 0xE8B900, {}},
+    {"essen-u", "Stadtbahn Essen", B_CAR, 0xFFD400, 0xE8B900, 0xFFD400, DARK, 0xFFD400, 0x8D9499, {}},
+    {"variobahn", "Variobahn Bochum", MID_TRAM, 0xE4E8EB, 0x2D7FC1, DARK, DARK, SMOKED, 0xBFC5C9, {.mark = 0xD3202A}},
+    {"tango", "Tango Bochum (U35)", "[oDwwPDwoJowDwwDwoX]", 0xE4E8EB, 0xB9BFC4, DARK, DARK, SMOKED, 0x4A4F54, {.mark = 0xD3202A}},
+    {"nf8", "Straßenbahn Düsseldorf (NF)", "(owDwJwDowPwJwDworX)", 0xC9CED2, 0x9FA6AB, DARK, DARK, SMOKED, 0xAEB5BA, {.panel = 0xE2001A}},
+    {"hf6", "Stadtbahn Düsseldorf (HF6)", "[oDwwPDwoJowDwwDworX]", 0xC9CED2, 0x9FA6AB, DARK, DARK, SMOKED, 0xAEB5BA, {.panel = 0xE2001A}},
+    {"b-wagen", "Stadtbahnwagen B", B_CAR, 0xE4E7E9, 0xD3202A, 0xE4E7E9, DARK, 0xD5DADD, 0xC8202A, {.sill = 0xD3202A, .chin = 0xD3202A}},
+    {"ngt8", "Stadtbahn Dortmund (NGT8)", "(oDwwJowPDwoJwDwoX)", 0xE4E7E9, 0xD3202A, DARK, DARK, SMOKED, 0xC8202A, {}},
+    {"bonn", "Stadtbahn Bonn", B_CAR, 0xE8EAEC, 0xD3202A, 0xD3202A, DARK, 0xE8EAEC, 0xC8202A, {.rim = 0xE8EAEC, .chin = 0xD3202A}},
+    {"dvg", "Straßenbahn Duisburg", MID_TRAM, 0xE6E9EB, 0xD3202A, DARK, DARK, 0xE6E9EB, 0xC8202A, {}},
+    {"schwebebahn", "Schwebebahn Wuppertal", "SwDwwJwDwDwJwDwXs", 0x9CCBE8, 0x7FA6C0, DARK, DARK, 0x9CCBE8, 0x6F93AC, {}},
+    // Erfurt, Jena
+    {"tramlink", "Tramlink Erfurt", MID_TRAM, 0xE4E7E9, 0xC3C9CD, DARK, DARK, SMOKED, 0xA50F28, {.sill = 0xC8102E, .rim = 0xA50F28}},
+    {"lichtbahn", "Lichtbahn Jena", LONG_TRAM, 0xE4E8EB, 0xCFD5D9, 0x1A2440, DARK, SMOKED, 0xE4E8EB, {.trim = 0x1A2440, .belt = 0x1F3FA8, .mark = 0xE8772E}},
+    // Berlin
+    {"flexity", "Flexity Berlin", LONG_TRAM, 0xF6D615, 0xE0BC00, 0xF6D615, DARK, SMOKED, 0xE9ECEE, {}},
+    {"bvg-u", "U-Bahn Berlin", METRO, 0xF6D615, 0xE0BC00, 0xF6D615, DARK, 0xF6D615, 0xC9B010, {}},
+    {"s-berlin", "S-Bahn Berlin (483/484)", METRO, 0xE9C77B, 0xA6192E, 0xE9C77B, DARK, SMOKED, 0x8D9499, {.sill = 0xA6192E, .chin = 0xA6192E}},
+    {"bvg-bus", "Bus Berlin", LONG_BUS, 0xF6D615, 0xE0BC00, DARK, DARK, SMOKED, 0xF6D615, {}},
+    // Kiel, Sylt, Hamburg
+    {"kvg-bus", "Bus Kiel", LONG_BUS, 0xE8EBED, 0xC9CFD3, DARK, DARK, SMOKED, 0xE8EBED, {}},
+    {"svg-bus", "Bus Sylt", LONG_BUS, 0x35A8D8, 0x2A8CB8, DARK, DARK, SMOKED, 0xE8EDF0, {.trim = 0x1F4FA8}},
+    {"hha-u", "U-Bahn Hamburg (DT5)", METRO, 0xC6CCD0, 0x6E767C, 0xC6CCD0, DARK, 0xD8232E, 0xB4BBC0, {.rim = 0xD8232E}},
+    {"s-hamburg", "S-Bahn Hamburg (490)", METRO, 0xD8232E, 0xF2F4F5, 0xD8232E, DARK, 0xF2F4F5, 0xB4BBC0, {.rim = 0xE4E8EB, .chin = 0xE4E8EB}},
+    {"hha-bus", "Bus Hamburg (Hochbahn)", LONG_BUS, 0xECEFF1, 0xD8232E, DARK, DARK, SMOKED, 0xECEFF1, {.sill = 0xD8232E}},
+    {"vhh-bus", "Bus Hamburg (VHH)", LONG_BUS, 0xB9C0C5, 0x9AA2A8, DARK, DARK, SMOKED, 0xB9C0C5, {}},
+    // other buses
+    {"rsvg-bus", "Bus Rhein-Sieg", BUS, 0xDFE3E6, 0x12877F, DARK, DARK, SMOKED, 0xC3CACF, {.trim = 0x12877F}},
+    {"rheinbahn-bus", "Bus Düsseldorf", BUS, 0xC9CED2, 0x9FA6AB, DARK, DARK, SMOKED, 0xC9CED2, {.rim = 0xE2001A, .chin = 0xE2001A}},
+    {"bogestra-bus", "Bus Bochum/Dortmund", BUS, 0xE4E8EB, 0xD3202A, DARK, DARK, SMOKED, 0xE4E8EB, {.trim = 0x2E9E4B}},
+    {"dvg-bus", "Bus Duisburg", BUS, 0xE4E8EB, 0xD3202A, DARK, DARK, SMOKED, 0xE4E8EB, {}},
+    {"evag-bus", "Bus Erfurt", BUS, 0xE4E7E9, 0xC3C9CD, DARK, DARK, SMOKED, 0xA50F28, {.trim = 0xA50F28}},
+    {"jena-bus", "Bus Jena", BUS, 0xE4E8EB, 0xCFD5D9, DARK, DARK, SMOKED, 0xE4E8EB, {.belt = 0x1F5FB0, .sill = 0xF5C400}},
+    {"yellow-bus", "Bus, gelb", BUS, 0xFFD400, 0xE0B400, DARK, DARK, SMOKED, 0xFFD400, {}},
+    {"red-bus", "Bus, rot", BUS, 0xD8232E, 0xA8151F, DARK, DARK, SMOKED, 0xC9CED2, {}},
+    {"blue-bus", "Bus, blau", BUS, 0x2C8FDB, 0x1D6FB0, DARK, DARK, SMOKED, 0x2C8FDB, {}},
+    {"white-bus", "Bus, weiß", BUS, 0xDCE1E5, 0x98A1A8, DARK, DARK, SMOKED, 0xC3CACF, {}},
+    // trains
+    {"db", "Nahverkehrszug, rot", TRAIN, 0xE2001A, 0xB4BBC0, DARK, DARK, 0xF2F4F5, 0x8D9499, {}},
+    {"s-rhein-ruhr", "S-Bahn Rhein-Ruhr", TRAIN, 0xE4E8EB, 0xB4BBC0, DARK, DARK, 0x3FA535, 0x8D9499, {.rim = 0x3FA535, .chin = 0x3FA535}},
+    {"rrx", "RRX (Desiro HC)", TRAIN, 0x77736E, 0x5C5852, DARK, DARK, 0xF07D00, 0xB4BBC0, {.rim = 0xECEFF1, .chin = 0xF07D00}},
+    {"erixx", "erixx (FLIRT Akku)", TRAIN, 0x1F3F94, 0x1A347C, 0x16235A, 0x16235A, 0x35B9D3, 0x8D9499, {.belt = 0xE8EDF0, .rim = 0x35B9D3, .chin = 0x35B9D3}},
+    {"white-train", "Nahverkehrszug, weiß", TRAIN, 0xDCE1E5, 0x2E6FB7, DARK, DARK, 0x2E6FB7, 0x8D9499, {}},
+    {"ice", "ICE", "iowdwJowwwPJowdwoI", 0xE1E5E8, 0xB0B8BD, DARK, DARK, 0xE1E5E8, 0xB0B8BD, {.belt = 0xE2001A}},
+    {"flix", "FlixTrain", "towdwwJowwPwdwJowwwoT", 0x73D700, 0x4E9A00, 0x73D700, DARK, 0x73D700, 0x4E9A00, {}},
+    {"tram", "Straßenbahn", MID_TRAM, 0xDDE2E5, 0xD3202A, DARK, DARK, 0xDDE2E5, 0xB9BFC2, {}},
+    {"ferry", "Fähre", "Y", 0xDDE3E8, 0x1F4E79, 0xDDE3E8, 0xDDE3E8, 0x1F4E79, 0xE2A100, {}},
+    {"van", "Linientaxi", "V", 0xF3EFDF, 0xC9C3AE, DARK, DARK, 0xF3EFDF, 0xF3EFDF, {}},
 };
 int carCount() { return sizeof CARS / sizeof CARS[0]; }
 const Car& carAt(int i) { return CARS[i >= 0 && i < carCount() ? i : 0]; }
@@ -117,16 +139,22 @@ int carIndex(const char* id) {
   return -1;
 }
 
-// Wikipedia (Straßenbahn/Stadtbahn Karlsruhe, December 2026): 8, 17, 18 = GT8-100C/2S, S1/S11/S12 = NET 2012. Where a line has several
-// types, the most frequent one is taken; 1-6 after the enthusiasts' forum. Everybody can choose another one in the web page.
+// Karlsruhe after Wikipedia (Straßenbahn/Stadtbahn Karlsruhe, December 2026): 8, 17, 18 = GT8-100C/2S, S1/S11/S12 = NET 2012. Where a line
+// has several types, the most frequent one is taken; 1-6 after the enthusiasts' forum. Everybody can choose another one in the web page.
 struct LineOf {
+  uint8_t op;
   const char* line;
   const char* car;
 };
-static const LineOf KVV_LINES[] = {
-    {"1", "gt8n"}, {"5", "gt6n"}, {"6", "gt6n"}, {"8", "gt8c"}, {"17", "gt8c"}, {"18", "gt8c"}, {"S1", "net2012"}, {"S11", "net2012"},
-    {"S12", "net2012"}, {"S2", "net2012"}, {"S31", "gt8m"}, {"S32", "gt8m"}, {"S4", "et2010"}, {"S41", "et2010"}, {"S42", "et2010"},
-    {"S5", "et2010"}, {"S51", "et2010"}, {"S52", "et2010"}, {"S6", "gt8m"}, {"S7", "et2010"}, {"S8", "gt8m"}, {"S81", "gt8m"},
+static const LineOf LINES[] = {
+    {OP_VBK, "1", "gt8n"}, {OP_VBK, "5", "gt6n"}, {OP_VBK, "6", "gt6n"}, {OP_VBK, "8", "gt8c"}, {OP_VBK, "17", "gt8c"}, {OP_VBK, "18", "gt8c"},
+    {OP_VBK, "S1", "net2012"}, {OP_VBK, "S11", "net2012"}, {OP_VBK, "S12", "net2012"}, {OP_VBK, "S2", "net2012"},
+    {OP_AVG, "S31", "gt8m"}, {OP_AVG, "S32", "gt8m"}, {OP_AVG, "S4", "et2010"}, {OP_AVG, "S41", "et2010"}, {OP_AVG, "S42", "et2010"},
+    {OP_AVG, "S5", "et2010"}, {OP_AVG, "S51", "et2010"}, {OP_AVG, "S52", "et2010"}, {OP_AVG, "S6", "gt8m"}, {OP_AVG, "S7", "et2010"},
+    {OP_AVG, "S8", "gt8m"},
+    // the low-floor lines among the Stadtbahn lines of Dortmund and Düsseldorf
+    {OP_DSW, "U43", "ngt8"}, {OP_DSW, "U44", "ngt8"},
+    {OP_RHEINBAHN, "U71", "nf8"}, {OP_RHEINBAHN, "U72", "nf8"}, {OP_RHEINBAHN, "U73", "nf8"}, {OP_RHEINBAHN, "U83", "nf8"},
 };
 struct Livery {
   uint8_t op;
@@ -139,14 +167,15 @@ static const Livery LIVERIES[] = {
     {OP_CVAG, Kind::BUS, "cvag-bus"}, {OP_CVAG, Kind::OTHER, "cvag-tram"}, {OP_CBC, Kind::OTHER, "c-bahn"},
     {OP_DBFV, Kind::OTHER, "ice"}, {OP_DB, Kind::BUS, "red-bus"}, {OP_DB, Kind::FAST, "ice"}, {OP_DB, Kind::OTHER, "db"}, {OP_NX, Kind::OTHER, "rrx"},
     {OP_FLIX, Kind::OTHER, "flix"}, {OP_ERIXX, Kind::OTHER, "erixx"},
-    {OP_BOGESTRA, Kind::BUS, "white-bus"}, {OP_BOGESTRA, Kind::METRO, "b-wagen"}, {OP_BOGESTRA, Kind::OTHER, "variobahn"},
-    {OP_RUHRBAHN, Kind::BUS, "yellow-bus"}, {OP_RUHRBAHN, Kind::OTHER, "nf2"},
-    {OP_RHEINBAHN, Kind::BUS, "red-bus"}, {OP_RHEINBAHN, Kind::METRO, "b-wagen"}, {OP_RHEINBAHN, Kind::OTHER, "nf8"},
+    {OP_BOGESTRA, Kind::BUS, "bogestra-bus"}, {OP_BOGESTRA, Kind::METRO, "tango"}, {OP_BOGESTRA, Kind::OTHER, "variobahn"},
+    {OP_RUHRBAHN, Kind::BUS, "yellow-bus"}, {OP_RUHRBAHN, Kind::METRO, "essen-u"}, {OP_RUHRBAHN, Kind::OTHER, "nf2"},
+    {OP_RHEINBAHN, Kind::BUS, "rheinbahn-bus"}, {OP_RHEINBAHN, Kind::METRO, "hf6"}, {OP_RHEINBAHN, Kind::OTHER, "nf8"},
     {OP_WSW, Kind::HANGING, "schwebebahn"}, {OP_WSW, Kind::OTHER, "blue-bus"},
-    {OP_DSW, Kind::BUS, "white-bus"}, {OP_DSW, Kind::OTHER, "b-wagen"}, {OP_DVG, Kind::BUS, "white-bus"}, {OP_DVG, Kind::OTHER, "dvg"},
+    {OP_DSW, Kind::BUS, "bogestra-bus"}, {OP_DSW, Kind::OTHER, "b-wagen"},
+    {OP_DVG, Kind::BUS, "dvg-bus"}, {OP_DVG, Kind::METRO, "b-wagen"}, {OP_DVG, Kind::OTHER, "dvg"},
     {OP_BVG, Kind::BUS, "bvg-bus"}, {OP_BVG, Kind::METRO, "bvg-u"}, {OP_BVG, Kind::FERRY, "ferry"}, {OP_BVG, Kind::OTHER, "flexity"},
     {OP_SBAHN_BERLIN, Kind::OTHER, "s-berlin"},
-    {OP_EVAG, Kind::BUS, "white-bus"}, {OP_EVAG, Kind::OTHER, "tramlink"}, {OP_JENA, Kind::BUS, "white-bus"}, {OP_JENA, Kind::OTHER, "lichtbahn"},
+    {OP_EVAG, Kind::BUS, "evag-bus"}, {OP_EVAG, Kind::OTHER, "tramlink"}, {OP_JENA, Kind::BUS, "jena-bus"}, {OP_JENA, Kind::OTHER, "lichtbahn"},
     {OP_KVG, Kind::FERRY, "ferry"}, {OP_KVG, Kind::OTHER, "kvg-bus"}, {OP_SVG, Kind::OTHER, "svg-bus"},
     {OP_HOCHBAHN, Kind::METRO, "hha-u"}, {OP_HOCHBAHN, Kind::FERRY, "ferry"}, {OP_HOCHBAHN, Kind::SBAHN, "s-hamburg"},
     {OP_HOCHBAHN, Kind::OTHER, "hha-bus"}, {OP_VHH, Kind::OTHER, "vhh-bus"}, {OP_SBAHN_HAMBURG, Kind::OTHER, "s-hamburg"},
@@ -169,10 +198,16 @@ uint8_t carFor(const Settings& s, const char* line, Kind kind, uint8_t op) {
   for (int i = 0; i < s.look.carCount; i++)
     if (sameLine(line, s.look.cars[i].line, strlen(s.look.cars[i].line)) && s.look.cars[i].car < carCount()) return s.look.cars[i].car;
   const char* provider = providerById(s.provider).id;
-  const bool rails = kind == Kind::TRAM || kind == Kind::SBAHN || kind == Kind::OTHER;
-  if (!strcmp(provider, "kvv") && rails && (op == OP_VBK || op == OP_AVG || op == OP_NONE))
-    for (const LineOf& l : KVV_LINES)
-      if (sameLine(line, l.line, strlen(l.line))) return carIndex(l.car);
+  const bool kvv = !strcmp(provider, "kvv"), vrr = !strcmp(provider, "vrr") || !strcmp(provider, "ruhrbahn");
+  const bool rails = kind == Kind::TRAM || kind == Kind::SBAHN || kind == Kind::METRO || kind == Kind::OTHER;
+  for (const LineOf& l : LINES) {
+    const bool karlsruhe = l.op == OP_VBK || l.op == OP_AVG;  // both companies share lines, and some departures name none
+    if (rails && (karlsruhe ? kvv && (op == OP_VBK || op == OP_AVG || op == OP_NONE) : l.op == op) && sameLine(line, l.line, strlen(l.line)))
+      return carIndex(l.car);
+  }
+  // trains that look different from region to region
+  if (kvv && kind == Kind::TRAIN && (op == OP_DB || op == OP_NONE)) return carIndex("bwegt");
+  if (vrr && kind == Kind::SBAHN && (op == OP_DB || op == OP_NONE)) return carIndex("s-rhein-ruhr");
   const char* car = livery(op, kind);
   if (!car && !op) {
     if (!strcmp(provider, "rsvg") && kind == Kind::BUS) car = "rsvg-bus";
@@ -198,28 +233,29 @@ uint8_t carFor(const Settings& s, const char* line, Kind kind, uint8_t op) {
 // --- pixels ---
 // Ends of the vehicles, 13 rows from the roof to the wheels, nose to the right. A tail is a mirrored nose with red lights.
 // R roof  B body  S skirt  F front  f reflection  g glass  h driver  L light  K underframe
+// t trim  b belt  s sill  c chin  n rim, else front  m rim, else body
 struct End {
   char nose, tail;
   int w;
   const char* rows[13];
 };
 static const End ENDS[] = {
-    {')', '(', 13, {".............", "RRRRRRR......", "BBBBBBBFF....", "PgggggFFfF...", "PgggggFFFfF..", "PgghggFFFFf..", "PgghggFFFFFF.",
-                    "PgggggFFFFFF.", "BBBBBBBFFFFFF", "BBBBBBBBFFLLF", "SSSSSSSSSSSSS", "KKKKKSSSSSSS.", "............."}},
-    {'}', '{', 11, {"...........", "RRRRRRR....", "BBBBBBBB...", "PgggBFfF...", "PgggBFFfF..", "PghgBFFFF..", "PghgBFFFFF.", "PgggBFFFFF.",
-                    "BBBBBBBBBBB", "BBBBBBBBBLL", "SSSSSSSSSSS", "KKKKSSSSSS.", "..........."}},
-    {']', '[', 10, {"..........", "RRRRRRRR..", "BBBBBBBBB.", "PgggBgggF.", "PgggBgfgF.", "PghgBggfF.", "PghgBggggB", "BBBBBBBBBB", "SSSSSSSSSS",
-                    "SSSSSSSSLL", "SSSSSSSSSS", "KKKKKKKKKS", ".........K"}},
-    {'>', 'b', 8, {"........", "RRRRRR..", "BBFFFFF.", "PgFFfFF.", "PgFFFfF.", "PgFhFFF.", "PgFhFFF.", "PgFFFFFF", "BBBBBBBB", "BBBBBBLL", "SSSSSSSS",
+    {')', '(', 13, {".............", "RRRRRRR......", "tttttnFFF....", "PggggnFFfF...", "PggggnFFFfF..", "PgghgnFFFFf..", "PgghgnFFFFFF.",
+                    "PggggnFFFFFF.", "bbbbbnFFFFLLF", "ssssssccccccc", "SSSSSSccccccc", "KKKKKScccccc.", "............."}},
+    {'}', '{', 11, {"...........", "RRRRRRR....", "ttttttmm...", "PgggmFfF...", "PgggmFFfF..", "PghgmFFFF..", "PghgmFFFFF.", "PgggmFFFFF.",
+                    "bbbbccccccc", "ssssscccLLc", "SSSSSSSSSSS", "KKKKSSSSSS.", "..........."}},
+    {']', '[', 10, {"..........", "RRRRRRRR..", "ttttttttt.", "PgggmFfFF.", "PgggmFFfF.", "PghgmFhFF.", "PghgmFFFFm", "BBBBmmmmmm", "bbbbbbcccc",
+                    "ssssssccLL", "SSSSSSSSSS", "KKKKKKKKKS", ".........K"}},
+    {'>', 'b', 8, {"........", "RRRRRR..", "ttFFFFF.", "PgnFfFF.", "PgnFFfF.", "PgnhFFF.", "PgnhFFF.", "PgnFFFFF", "bbcccccc", "ssccccLL", "SSSSSSSS",
                    "SSSSSSSS", "........"}},
-    {'M', 'm', 8, {"........", "RRRRRRR.", "BBBBBBBB", "BBFFfFFB", "BBFFFfFB", "BBFhFFFB", "BBFhFFFB", "BBFFFFFB", "BBBBBBBB", "SSSSSSLL", "SSSSSSSS",
+    {'M', 'm', 8, {"........", "RRRRRRR.", "tmmmmmmm", "BmFFfFFm", "BmFFFfFm", "BmFhFFFm", "BmFhFFFm", "BmFFFFFm", "bmmmmmmm", "ssccccLL", "SSSSSSSS",
                    "KKKKKKKK", "........"}},
-    {'T', 't', 16, {"................", "RRRRRRRRR.......", "BBBBBBBBBFF.....", "PggggBBFFfFF....", "PggggBFFFFfFF...", "PgghgBFFFFFfFF..",
-                    "PgghgBBFFFFFFFF.", "BBBBBBBBBFFFFFF.", "BBBBBBBBBBBBFFFF", "BBBBBBBBBBBBBLLB", "SSSSSSSSSSSSSSSS", "KKKKKKKKSSSSSSS.",
+    {'T', 't', 16, {"................", "RRRRRRRRR.......", "tttttttttFF.....", "PggggBmFFfFF....", "PggggmFFFFfFF...", "PgghgmFFFFFfFF..",
+                    "PgghgBmFFFFFFFF.", "BBBBBBBmmFFFFFF.", "bbbbbbbbccccFFFF", "ssssssssscccLLcc", "SSSSSSSSSSSSSSSS", "KKKKKKKKSSSSSSS.",
                     "................"}},
     {'I', 'i', 24, {"........................", "RRRRRRRRRRR.............", "BBBBBBBBBBBBBB..........", "PggggBBBBFFfFFF.........",
                     "PggggBBBBFFFfFFFF.......", "PggggBBBBFFhFFFFBBB.....", "PggggBBBBBFhFFFBBBBBB...", "BBBBBBBBBBBBBBBBBBBBBB..",
-                    "rrrrrrrrrrrrrrrrrrrrrrr.", "BBBBBBBBBBBBBBBBBBBLLBBB", "SSSSSSSSSSSSSSSSSSSSSSSS", "KKKKKKKKKKKKKKSSSSSSSSS.",
+                    "bbbbbbbbbbbbbbbbbbbbbbb.", "BBBBBBBBBBBBBBBBBBBLLBBB", "SSSSSSSSSSSSSSSSSSSSSSSS", "KKKKKKKKKKKKKKSSSSSSSSS.",
                     "........................"}},
     {'s', 'S', 9, {".........", "RRRRRR...", "BBBBBFF..", "PggFFfF..", "PggFFFfF.", "PghFFFFF.", "PghFFFFFF", "PggFFFFFF", "BBBBBBFFF", "BBBBBBBLL",
                    "SSSSSSSS.", ".........", "........."}},
@@ -265,8 +301,14 @@ struct Painter {
     for (int r = row; r < row + h; r++)
       for (int c = cx; c < cx + w; c++) dot(c, r, ink);
   }
-  static uint8_t ink(char c, bool tail) {
+  static uint8_t ink(char c, bool tail, bool rim = false) {
     switch (c) {
+      case 't': return TRIM;
+      case 'b': return BELT;
+      case 's': return SILL;
+      case 'c': return CHIN;
+      case 'n': return rim ? RIM : FRONT;
+      case 'm': return rim ? RIM : BODY;
       case 'R': return ROOF;
       case 'B': return BODY;
       case 'S': return SKIRT;
@@ -276,7 +318,7 @@ struct Painter {
       case 'g': return GLASS;
       case 'h': return tail ? GLASS : HAIR;
       case 'L': return tail ? TAIL : LIGHT;
-      case 'T': case 'r': return TAIL;
+      case 'T': return TAIL;
       case 'K': return UNDER;
       case 'M': return METAL;
       case 'E': return ROOF;
@@ -285,17 +327,18 @@ struct Painter {
       default: return CLEAR;
     }
   }
-  void end(const End& e, bool tail) {
+  void end(const End& e, bool tail, bool rim) {
     for (int r = 0; r < 13; r++)
-      for (int c = 0; c < e.w; c++) dot(x + c, CAR_ROOF + r, ink(e.rows[r][tail ? e.w - 1 - c : c], tail));
+      for (int c = 0; c < e.w; c++) dot(x + c, CAR_ROOF + r, ink(e.rows[r][tail ? e.w - 1 - c : c], tail, rim));
     x += e.w;
   }
   void wall(int w, uint8_t pane) {  // a piece of side wall
     const int top = CAR_ROOF + 1;
     fill(x, top, w, 1, ROOF);
-    fill(x, top + 1, w, 1, BODY);
+    fill(x, top + 1, w, 1, TRIM);
     fill(x, top + 2, w, 5, pane);
-    fill(x, top + 7, w, 2, BODY);
+    fill(x, top + 7, w, 1, BELT);
+    fill(x, top + 8, w, 1, SILL);
     fill(x, top + 9, w, 1, SKIRT);
     fill(x, top + 10, w, 1, UNDER);
   }
@@ -355,6 +398,7 @@ struct Painter {
     for (int side = 0; side < 2; side++) {
       const int lx = at + side * 3 + (side ? open : -open);
       fill(lx, top, 3, 8, DOOR);
+      fill(lx, top + 6, 3, 1, MARK);
       fill(lx + (side ? 0 : 1), top + 1, 2, 5, DOOR_GLASS);
       if (!open) fill(at + 3, top, 1, 8, UNDER), dot(at + 3, top + 7, DOOR);
     }
@@ -378,7 +422,7 @@ void drawCar(const Car& car, const char* line, int open, bool boarded, uint32_t 
     }
     bool end = false;
     for (const End& e : ENDS)
-      if (*c == e.nose || *c == e.tail) p.end(e, *c == e.tail), end = true;
+      if (*c == e.nose || *c == e.tail) p.end(e, *c == e.tail, car.more.rim), end = true;
     if (end) continue;
     switch (*c) {
       case '|':
@@ -402,6 +446,11 @@ void drawCar(const Car& car, const char* line, int open, bool boarded, uint32_t 
         p.fill(p.x, CAR_ROOF + 1, 3, 10, JOINT);
         for (int r = 1; r < 11; r++) p.dot(p.x + 1, CAR_ROOF + r, UNDER);
         p.x += 3;
+        break;
+      case 'r':
+        p.wall(4, BODY);
+        p.fill(p.x, CAR_ROOF + 2, 4, 8, PANEL);
+        p.x += 4;
         break;
       case 'X': p.sign(line); break;
       case 'P': panto = p.x; break;
@@ -451,6 +500,7 @@ uint32_t inkColor(const Car& car, uint8_t ink, uint32_t seed, bool dark, bool mo
   static const uint32_t SHIRTS[] = {0x2F80ED, 0xE5484D, 0x2E9E5B, 0xA05BD6, 0xF08A24, 0x12A5A5};
   static const uint32_t HAIRS[] = {0x2B1B12, 0x6B4226, 0xC58B3A, 0x3A3F45};
   uint32_t c = 0;
+  auto either = [](uint32_t special, uint32_t usual) { return special ? special : usual; };
   switch (ink) {
     case ROOF: c = car.roof; break;
     case BODY: c = car.body; break;
@@ -469,6 +519,13 @@ uint32_t inkColor(const Car& car, uint8_t ink, uint32_t seed, bool dark, bool mo
     case TAIL: c = 0xE8202A; break;
     case SIGN: c = 0x15181A; break;
     case SIGN_TEXT: c = 0xFFB52E; break;
+    case TRIM: c = either(car.more.trim, car.body); break;
+    case BELT: c = either(car.more.belt, car.body); break;
+    case SILL: c = either(car.more.sill, car.body); break;
+    case RIM: c = car.more.rim; break;
+    case CHIN: c = either(car.more.chin, car.body); break;
+    case MARK: c = either(car.more.mark, car.door); break;
+    case PANEL: c = car.more.panel; break;
     case SKIN: c = noise(seed) & 1 ? 0xF1C9A5 : 0xB07A4F; break;
     case HAIR: c = HAIRS[noise(seed + 1) % 4]; break;
     case SHIRT: c = SHIRTS[noise(seed + 2) % 6]; break;

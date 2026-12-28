@@ -59,9 +59,9 @@ Alles einzeln abschaltbar, ohne sie springt die Anzeige wie früher.
 - **Lange Ziele gleiten hin und her:** Sie behalten ihre Größe. Ausgeschaltet werden sie kleiner und dann gekürzt.
 - **Fahrzeug holt jede Abfahrt ab:** Es fährt ein, öffnet die Türen, jemand steigt ein, und es nimmt die Zeile mit. Es kommt in jeder Zeile und immer, wenn eine Abfahrt verschwindet, auch wenn sie zu Fuß nicht mehr zu schaffen ist. Nur ausfallende Fahrten holt niemand ab. „Ausprobieren“ zeigt es sofort.
 
-![Die 45 Fahrzeuge](docs/bilder/fahrzeuge.png)
+![Die 57 Fahrzeuge](docs/bilder/fahrzeuge.png)
 
-Welches Fahrzeug kommt, hängt von Linie, Betreiber und Verkehrsmittel ab. In Karlsruhe ist es je Linie festgelegt ([Straßenbahn](https://de.wikipedia.org/wiki/Straßenbahn_Karlsruhe), [Stadtbahn](https://de.wikipedia.org/wiki/Stadtbahn_Karlsruhe), Stand Dezember 2026). Fahren auf einer Linie mehrere Typen, kommt der häufigste, denn welcher Wagen gerade unterwegs ist, melden die Netze nicht. Passt es nicht: Zeile in der Vorschau antippen und ein anderes wählen. Die Bilder sind selbst gezeichnet und nicht offiziell.
+Welches Fahrzeug kommt, hängt von Linie, Betreiber und Verkehrsmittel ab. In Karlsruhe ist es je Linie festgelegt ([Straßenbahn](https://de.wikipedia.org/wiki/Straßenbahn_Karlsruhe), [Stadtbahn](https://de.wikipedia.org/wiki/Stadtbahn_Karlsruhe), Stand Dezember 2026). Fahren auf einer Linie mehrere Typen, kommt der häufigste, denn welcher Wagen gerade unterwegs ist, melden die Netze nicht. Passt es nicht: Zeile in der Vorschau antippen und ein anderes wählen. Den TramTrain (TT-NF/2S) gibt es nur so, er ist noch keiner Linie zugeordnet. Die Bilder sind selbst gezeichnet, nach Fotos und mit den Farben von Ende 2026, und nicht offiziell.
 
 ### Passwort
 
@@ -119,7 +119,7 @@ pio device monitor
 |---|---|
 | `lib/busdata/` | alles ohne Hardware: Parser, Einstellungen, Zeilen, Farben, Anmeldung. Mit Tests. |
 | `src/fetcher.cpp`, `src/net.cpp` | Abfragen in einem eigenen Task, eine dauerhafte TLS-Verbindung |
-| `src/display.cpp` | malt die Anzeige in Streifen, für Bildschirm und Web-Vorschau |
+| `src/display.cpp` | malt die Anzeige in Streifen, für Bildschirm und Web-Vorschau, und schickt nur geänderte Felder zum Bildschirm |
 | `src/stage.cpp` | die Übergänge von einer Anzeige zur nächsten, auch das Fahrzeug |
 | `lib/busdata/surprise.cpp`, `src/show.cpp` | die Überraschungen: wann und wie. Wer sich überraschen lassen will, liest dort nicht nach |
 | `lib/busdata/vehicles.cpp` | die Fahrzeuge: wer welche Linie fährt, Baupläne und Farben |
@@ -141,6 +141,7 @@ pio device monitor
 
 ## Hardware-Anpassungen
 
+- Läuft etwas nicht flüssig: unter `http://<ip>/dev` „Eine Minute messen“. Das Display lässt es schneien, schickt Fahrzeuge und lädt nach jedem neue Abfahrten; die längste Pause zwischen zwei Bildern steht danach im Titel, Einzelheiten auf der Seite und in `/api/state`.
 - Anzeige wie ein Negativ (CYD-Variante mit zwei USB-Buchsen): unter `http://<ip>/dev` „Farben umkehren“ einschalten. Das wird pro Gerät gespeichert und korrigiert auch die blassen Farben dieser Variante.
 - Bild gespiegelt: In `platformio.ini` `-DILI9341_2_DRIVER` durch `-DST7789_DRIVER` ersetzen.
 - Touch versetzt: `RAW_*`-Werte in [src/touch.cpp](src/touch.cpp) anpassen. Der Serial-Monitor zeigt bei jedem Tippen die Rohwerte.
