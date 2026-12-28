@@ -41,9 +41,9 @@ void test_catalogue() {  // every vehicle can be saved, fits its picture and has
     TEST_ASSERT_TRUE_MESSAGE(!special[PANEL] == !c.more.panel, c.id);
     if (strchr("YV", *c.plan)) continue;
     TEST_ASSERT_TRUE_MESSAGE(special[TRIM] && special[BELT] && special[SILL], c.id);
-    TEST_ASSERT_EQUAL_HEX32_MESSAGE(c.more.trim ? c.more.trim : c.body, inkColor(c, TRIM, 1, false, false), c.id);
-    TEST_ASSERT_EQUAL_HEX32_MESSAGE(c.more.chin ? c.more.chin : c.body, inkColor(c, CHIN, 1, false, false), c.id);
-    TEST_ASSERT_EQUAL_HEX32_MESSAGE(c.more.mark ? c.more.mark : c.door, inkColor(c, MARK, 1, false, false), c.id);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(c.more.trim ? c.more.trim : c.body, inkColor(c, TRIM, 1, false), c.id);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(c.more.chin ? c.more.chin : c.body, inkColor(c, CHIN, 1, false), c.id);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(c.more.mark ? c.more.mark : c.door, inkColor(c, MARK, 1, false), c.id);
   }
   TEST_ASSERT_EQUAL(-1, carIndex("gibt es nicht"));
   TEST_ASSERT_EQUAL(-1, carIndex(nullptr));
@@ -160,7 +160,7 @@ void test_scene() {
     const Scene c = sceneAt(t, l, img);
     TEST_ASSERT_TRUE(c.x >= x);                       // never backwards
     TEST_ASSERT_TRUE(!c.open || c.x == l.stopX);      // doors only while it stands
-    TEST_ASSERT_TRUE(!c.leaving || (!c.open && c.boarded));
+    TEST_ASSERT_TRUE(c.x <= l.stopX || (!c.open && c.boarded));
     TEST_ASSERT_TRUE(!boarded || c.boarded);
     TEST_ASSERT_TRUE(!c.boarded || boarded || c.open == DOOR_STEPS);  // gets in through an open door
     x = c.x, boarded = c.boarded, most = most > c.open ? most : c.open;

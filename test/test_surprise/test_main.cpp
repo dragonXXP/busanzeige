@@ -104,9 +104,9 @@ void test_pictures() {
       }
     TEST_ASSERT_TRUE(seen >= 9);
   }
-  TEST_ASSERT_NOT_EQUAL(inkColor(carAt(0), HAIR, 1, false, false), inkColor(carAt(0), GUEST_HAIR, 1, false, false, CAT));
-  TEST_ASSERT_EQUAL(inkColor(carAt(0), HAIR, 1, false, false), inkColor(carAt(0), HAIR, 1, false, false, CAT));
-  TEST_ASSERT_EQUAL(inkColor(carAt(0), BODY, 1, false, false), inkColor(carAt(0), BODY, 1, false, false, CAT));  // the vehicle stays as it is
+  TEST_ASSERT_NOT_EQUAL(inkColor(carAt(0), HAIR, 1, false), inkColor(carAt(0), GUEST_HAIR, 1, false, CAT));
+  TEST_ASSERT_EQUAL(inkColor(carAt(0), HAIR, 1, false), inkColor(carAt(0), HAIR, 1, false, CAT));
+  TEST_ASSERT_EQUAL(inkColor(carAt(0), BODY, 1, false), inkColor(carAt(0), BODY, 1, false, CAT));  // the vehicle stays as it is
 }
 
 int main() {

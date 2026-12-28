@@ -253,21 +253,21 @@ const carName=id=>(state.cars.find(c=>c.id===id)||{}).name||'';
 const ownCar=line=>{const k=Object.keys(cfg.look.cars).find(x=>key(x)===key(line));return k?cfg.look.cars[k]:''};
 function usualCar(line,lid){const f=(linesOf[lid]||[]).find(x=>key(x.name)===key(line)),r=meta&&meta.rows.find(x=>key(x.line)===key(line));return r&&!ownCar(line)?r.car:f?f.car:''}
 async function loadCar(id,line,opt){  // pictures and movement come from the display, so it looks the same here
-  const mono=(cfg.look.design||cfg.provider)==='led';
-  const r=await api('/api/car?'+new URLSearchParams({id,line,dark:mono?1:isDark(),mono:+mono,...opt}));if(!r.ok)throw 0;
+  const[r1,g1,b1]=rowColor(),dark=+(r1*299+g1*587+b1*114<=185e3);
+  const r=await api('/api/car?'+new URLSearchParams({id,line,dark,...opt}));if(!r.ok)throw 0;
   const b=new Uint8Array(await r.arrayBuffer());let i=b.indexOf(10);const m=JSON.parse(new TextDecoder().decode(b.subarray(0,i++)));
   const ink=m.inks.map(c=>{const n=parseInt(c.slice(1),16);return(255<<24|(n&255)<<16|n&0xff00|n>>16)>>>0});
   const next=(w,h)=>{const im=new ImageData(w,h),px=new Uint32Array(im.data.buffer);for(let p=0;p<w*h;i+=2){if(b[i+1])px.fill(ink[b[i+1]],p,p+b[i]);p+=b[i]}
     const c=el('canvas',{width:w,height:h});c.getContext('2d').putImageData(im,0,0);return c};
   m.track=next(m.tile,m.h);m.man=[0,1,2].map(()=>next(m.manW,m.manH));m.cars=[];while(i<b.length)m.cars.push(next(m.w,m.h));return m}
 let carNo=0;
-const rowColor=()=>meta?'rgb('+[...$('cv').getContext('2d').getImageData(319,meta.rowY+1,1,1).data].slice(0,3)+')':'#fff';
+const rowColor=()=>meta?[...$('cv').getContext('2d').getImageData(7,meta.rowY+(meta.rowH>>1|1),1,1).data].slice(0,3):[255,255,255];  // always empty there
 async function drawCarChoice(line,lid){
   const usual=usualCar(line,lid),own=ownCar(line),sel=$('dV'),no=++carNo;
   sel.replaceChildren(el('option',{value:'',textContent:'Passend zur Linie'+(usual?' ('+carName(usual)+')':'')}),...state.cars.map(c=>el('option',{value:c.id,textContent:c.name})));sel.value=own;
   sel.onchange=()=>{for(const k of Object.keys(cfg.look.cars))if(key(k)===key(line))delete cfg.look.cars[k];if(sel.value)cfg.look.cars[key(line)]=sel.value;changed()};
   if(!(own||usual))return;
-  try{const m=await loadCar(own||usual,line),c=$('cc');if(no!==carNo)return;c.width=m.w;c.height=m.h;c.style.width=m.w*2.6+'px';c.style.background=rowColor();c.getContext('2d').drawImage(m.cars[0],0,0)}catch(e){}
+  try{const m=await loadCar(own||usual,line),c=$('cc');if(no!==carNo)return;c.width=m.w;c.height=m.h;c.style.width=m.w*2.6+'px';c.style.background=`rgb(${rowColor()})`;c.getContext('2d').drawImage(m.cars[0],0,0)}catch(e){}
 }
 let playing=false;
 $('play').onclick=async()=>{
@@ -277,17 +277,18 @@ $('play').onclick=async()=>{
   try{
     const r=meta.rows[0],m=await loadCar(r.car,r.line,{seed:r.key,rowH:meta.rowH,left:meta.xDest-4,right:meta.xMin,play:1}),g=$('cv').getContext('2d'),base=el('canvas',{width:320,height:240}),y0=meta.rowY,h=meta.rowH;
     base.getContext('2d').drawImage($('cv'),0,0);api('/api/play',jsonBody({})).catch(()=>{});
-    const bg=rowColor(),k=m.scale,put=(c,x,row)=>g.drawImage(c,0,0,c.width,c.height,x,y0+m.top+(row-m.first)*k,c.width*k,c.height*k);
+    const k=m.scale,led=meta.dots?meta.dots.at(-1)[2]:1,strip=el('canvas',{width:led,height:240}),put=(c,x,row)=>g.drawImage(c,0,0,c.width,c.height,x,y0+m.top+(row-m.first)*k,c.width*k,c.height*k);
     const run=(ms,frame)=>new Promise(done=>{const t0=performance.now();(function f(){const t=Math.min(performance.now()-t0,ms);frame(t);t<ms?requestAnimationFrame(f):done()})()});
+    strip.getContext('2d').drawImage(base,6,0,led,240,0,0,led,240);const bare=g.createPattern(strip,'repeat-x');  // how a row looks without anything in it
     g.imageSmoothingEnabled=false;$('screen').scrollIntoView({block:'nearest'});
     await run((m.frames.length-1)*m.step,t=>{
       const i=Math.min(t/m.step|0,m.frames.length-2),a=m.frames[i],z=m.frames[i+1],mid=j=>Math.round(a[j]+(z[j]-a[j])*(t/m.step-i)),x=mid(0);
       g.save();g.beginPath();g.rect(0,y0,320,h);g.clip();g.drawImage(base,0,0);
-      const tail=Math.max(a[4]?0:Math.min(x+2*k,meta.xDest-4),0),nose=x+(m.w-3)*k;if(nose>tail){g.fillStyle=bg;g.fillRect(tail,y0,nose-tail,h)}
+      const nose=x+(m.w-3)*k;if(nose>0){g.fillStyle=bare;g.fillRect(0,y0,nose,h)}
       for(let c=0;c<320;c+=m.tile*k)put(m.track,c,0);
       put(m.cars[a[1]],x,0);if(a[3]>=0)put(m.man[a[3]],z[3]>=0?mid(2):a[2],m.h-1-m.manH);g.restore()});
     if(cfg.look.smooth)await run(450,t=>{const e=t/450,q=e<.5?4*e*e*e:1-4*(1-e)**3;
-      g.save();g.beginPath();g.rect(0,y0,320,240-y0);g.clip();g.fillStyle=bg;g.fillRect(0,y0,320,240-y0);g.drawImage(base,0,y0+h,320,240-y0-h,0,Math.round(y0+h*(1-q)),320,240-y0-h);g.restore()});
+      g.save();g.beginPath();g.rect(0,y0,320,240-y0);g.clip();g.fillStyle=bare;g.fillRect(0,y0,320,240-y0);g.drawImage(base,0,y0+h,320,240-y0-h,0,Math.round(y0+h*(1-q)),320,240-y0-h);g.restore()});
   }catch(e){$('playNote').textContent='Das Fahrzeug konnte nicht geladen werden.'}
   playing=false;$('play').disabled=false;setTimeout(preview,cfg.look.smooth?350:900);
 };
@@ -436,7 +437,7 @@ function drawLook(){
   if(now){document.documentElement.style.setProperty('--brand',now.accent);document.documentElement.style.setProperty('--on',now.on);$('colsNote').hidden=now.heads;$('badgesNote').hidden=!now.plain}
   const tile=(id,d,name)=>el('button',{className:'design',style:{'--h':d.head,'--t':d.text,'--s':d.stripe,'--r':d.row,'--i':d.ink},ariaPressed:String(l.design===id),onclick(){l.design=id;changed()}},
     el('i',{ariaHidden:'true'},el('u',{textContent:'Rathaus'}),el('span',{className:d.dots?'led':''},el('span',{textContent:'3 Zoo'}),el('span',{textContent:d.when}))),el('b',{textContent:name}));
-  $('designs').replaceChildren(...(net?[tile('',net,'Passend zum Netz')]:[]),...state.designs.filter(d=>d!==net).sort((a,b)=>(b.id==='led')-(a.id==='led')).map(d=>tile(d.id,d,d.name)));
+  $('designs').replaceChildren(...(net?[tile('',net,'Passend zum Netz')]:[]),...state.designs.filter(d=>d!==net).sort((a,b)=>b.id.startsWith(cfg.provider+'-')-a.id.startsWith(cfg.provider+'-')).map(d=>tile(d.id,d,d.name)));
   [...$('mode').children].forEach(b=>b.ariaPressed=String(b.dataset.v===l.mode));
   $('modeNote').textContent=l.mode==='auto'?(l.night?`Dunkel von ${clock(l.nightFrom)} bis ${clock(l.nightTo)} Uhr.`:'Schalte unten den Nachtmodus ein, damit das wirkt.'):'';
   const w=v=>v?v+' px':'auto';

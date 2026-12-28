@@ -38,6 +38,7 @@ struct Pieces {
     }
     return len;
   }
+  void text(const char* s) { write(reinterpret_cast<const uint8_t*>(s), strlen(s)); }
   void flush() {
     const uint32_t t = millis();
     if (n && !gone) server.sendContent(buf, n), gone = millis() - t > 2000;
@@ -162,22 +163,33 @@ static String hex(uint32_t c) {
   return h;
 }
 
+// One entry at a time: all designs and vehicles in one document leave hardly any memory
+// while departures are being loaded.
+template <typename Fill>
+static void sendList(Pieces& out, const char* name, int count, Fill fill) {
+  out.text(",\""), out.text(name), out.text("\":[");
+  for (int i = 0; i < count; i++) {
+    JsonDocument o;
+    fill(o, i);
+    if (i) out.write(',');
+    serializeJson(o, out);
+  }
+  out.write(']');
+}
+
 // everything the page needs at the start
 static void handleState() {
-  JsonDocument out;
-  out["version"] = FW_VERSION;
-  out["host"] = HOSTNAME;
-  out["password"] = authEnabled();
-  JsonArray nets = out["providers"].to<JsonArray>();
-  for (int i = 0; i < providerCount(); i++) {
-    JsonObject o = nets.add<JsonObject>();
+  server.sendHeader("Cache-Control", "no-store");
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "application/json", "");
+  Pieces out;
+  out.text("{\"host\":\""), out.text(HOSTNAME), out.write('"');
+  sendList(out, "providers", providerCount(), [](JsonDocument& o, int i) {
     o["id"] = providerAt(i).id;
     o["name"] = providerAt(i).name;
-  }
-  JsonArray designs = out["designs"].to<JsonArray>();
-  for (int i = 0; i < themeCount(); i++) {
+  });
+  sendList(out, "designs", themeCount(), [](JsonDocument& o, int i) {
     const Theme& t = themeAt(i);
-    JsonObject o = designs.add<JsonObject>();
     o["id"] = t.id;
     o["name"] = t.name;
     o["head"] = hex(t.light.head);
@@ -193,30 +205,37 @@ static void handleState() {
     char when[24];
     snprintf(when, sizeof when, "%s8%s", t.when[0], t.when[1]);
     o["when"] = when;
-  }
-  JsonArray cars = out["cars"].to<JsonArray>();
-  for (int i = 0; i < carCount(); i++) {
-    JsonObject o = cars.add<JsonObject>();
+  });
+  sendList(out, "cars", carCount(), [](JsonDocument& o, int i) {
     o["id"] = carAt(i).id;
     o["name"] = carAt(i).name;
-  }
+  });
+  JsonDocument rest;
+  rest["version"] = FW_VERSION;
+  rest["password"] = authEnabled();
   // to check from afar how smoothly it runs
   static const char* const MOVES[PACE_KINDS] = {"car", "rows", "sleigh", "newYear", "snow"};
   for (int i = 0; i < PACE_KINDS; i++) {
     const FrameStats& f = paceStats[i];
     if (!f.frames) continue;
-    JsonObject o = out["frames"][MOVES[i]].to<JsonObject>();
+    JsonObject o = rest["frames"][MOVES[i]].to<JsonObject>();
     o["n"] = f.frames, o["ms"] = f.ms, o["max"] = f.most, o["gap"] = f.gap, o["px"] = f.pixels;
   }
-  JsonArray waits = out["pauses"].to<JsonArray>();
+  JsonArray waits = rest["pauses"].to<JsonArray>();
   for (const Pause& p : pauses) {
     if (!p.what) continue;
     JsonObject o = waits.add<JsonObject>();
     o["ago"] = (millis() - p.at) / 1000, o["ms"] = p.ms, o["what"] = p.what, o["loading"] = p.loading;
   }
-  out["testing"] = paceTesting();
-  out["heap"] = freeHeap(), out["heapMin"] = leastHeap(), out["heapBlock"] = largestBlock();
-  sendJson(200, out);
+  rest["testing"] = paceTesting();
+  rest["heap"] = freeHeap(), rest["heapMin"] = leastHeap(), rest["heapBlock"] = largestBlock();
+  for (JsonPair p : rest.as<JsonObject>()) {
+    out.text(",\""), out.text(p.key().c_str()), out.text("\":");
+    serializeJson(p.value(), out);
+  }
+  out.write('}');
+  out.flush();
+  server.sendContent("");
 }
 
 static void handleProviders() {
@@ -423,12 +442,12 @@ static void handleCar() {
   out["w"] = carImage.w, out["h"] = CAR_H, out["scale"] = l.scale, out["top"] = l.top, out["first"] = l.first;
   out["tile"] = TILE_W, out["manW"] = MAN_W, out["manH"] = MAN_H, out["step"] = STEP;
   JsonArray inks = out["inks"].to<JsonArray>();
-  for (int k = 0; k < INKS; k++) inks.add(hex(inkColor(car, k, seed, dark, server.arg("mono") == "1")));
+  for (int k = 0; k < INKS; k++) inks.add(hex(inkColor(car, k, seed, dark)));
   JsonArray frames = out["frames"].to<JsonArray>();
   for (uint32_t t = 0; server.hasArg("play") && t <= SCENE_MS; t += STEP) {
     const Scene sc = sceneAt(t, l, carImage);
     JsonArray f = frames.add<JsonArray>();
-    f.add(sc.x), f.add(sc.open + (sc.boarded ? DOOR_STEPS + 1 : 0)), f.add(sc.manX), f.add(sc.manFrame), f.add(sc.leaving ? 1 : 0);
+    f.add(sc.x), f.add(sc.open + (sc.boarded ? DOOR_STEPS + 1 : 0)), f.add(sc.manX), f.add(sc.manFrame);
   }
   String head;
   serializeJson(out, head);

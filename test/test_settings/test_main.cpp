@@ -215,9 +215,9 @@ void test_walk_and_colors() {
 }
 void test_look() {
   Settings r{};
-  TEST_ASSERT_TRUE(settingsFromJson(R"({"stops":[],"look":{"design":"led","mode":"auto","level":9,"night":true,"nightFrom":1380,"nightTo":330,"nightLevel":0,
+  TEST_ASSERT_TRUE(settingsFromJson(R"({"stops":[],"look":{"design":"bvg","mode":"auto","level":9,"night":true,"nightFrom":1380,"nightTo":330,"nightLevel":0,
     "rows":99,"text":4,"lineW":5,"minW":0,"badges":false,"title":"Küche","colors":{"3":"#112233","S 1":"#FFffFF","bad":"#12","LINIENNAME ZU LANG":"#112233"}}})", r));
-  TEST_ASSERT_EQUAL_STRING("led", r.look.design);
+  TEST_ASSERT_EQUAL_STRING("bvg", r.look.design);
   TEST_ASSERT_TRUE(r.look.mode == Mode::AUTO);
   TEST_ASSERT_EQUAL(BRIGHT_LEVELS, r.look.level);
   TEST_ASSERT_EQUAL(0, r.look.nightLevel);

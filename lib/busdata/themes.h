@@ -33,7 +33,7 @@ struct Theme {
   const char* name;
   Shape shape;
   uint32_t badge;      // lines without an official color; also buttons if the title bar has no color
-  const char* lines;   // "1:ed1c24,2:0071bc", see tools/gen_line_colors.py
+  const char* lines;   // "1:ed1c24,2:0071bc", see tools/gen_line_colors.py; only for the designs of a network
   Letters letters;
   Weight weight;
   uint16_t traits;

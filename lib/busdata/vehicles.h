@@ -50,8 +50,7 @@ void drawTrack(const Car& car, uint8_t out[CAR_H][TILE_W]);  // rail, road, wate
 constexpr int MAN_W = 5, MAN_H = 8;
 const char* manRow(int frame, int row, Guest guest = PERSON);  // 0, 1 = running to the left, 2 = seen from behind; ' ' = clear
 Ink manInk(char c, Guest guest = PERSON);
-uint32_t inkColor(const Car& car, uint8_t ink, uint32_t seed, bool dark, bool mono, Guest guest = PERSON);  // mono = the LED design
-uint32_t amber(uint32_t c);  // the same brightness in the color of an LED panel
+uint32_t inkColor(const Car& car, uint8_t ink, uint32_t seed, bool dark, Guest guest = PERSON);
 
 // --- movement ---
 struct Scene {
@@ -59,7 +58,6 @@ struct Scene {
   int open;          // 0..DOOR_STEPS
   bool boarded;      // the passenger is inside
   int manX, manFrame;  // manFrame -1 = not on the platform
-  bool leaving;      // takes the text of the row along
   bool over;
 };
 struct CarLayout {

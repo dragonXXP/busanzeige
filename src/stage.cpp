@@ -122,8 +122,9 @@ static bool snowfall(const Settings& s, uint32_t now) {
   static uint32_t last = 0;
   static PaceRun snow;
   const uint32_t step = now / SNOW_MS;
-  if (!shown.festive || !s.look.smooth || !s.look.head || step == last / SNOW_MS) return false;
-  if (now - last > 5000 || snow.frames >= 600) snow = {};  // it has just begun
+  if (!shown.festive || !s.look.smooth || !s.look.head) return last = 0, false;
+  if (step == last / SNOW_MS) return false;
+  if (!last || snow.frames >= 600) snow = {};  // it has just begun
   else snow.add(now - last, 0), paceKeep(PACE_SNOW, snow, 0);
   last = now;
   snowTime(step % 8400);
@@ -132,14 +133,14 @@ static bool snowfall(const Settings& s, uint32_t now) {
 
 static void drawFrame(const Settings& s, uint32_t now, uint32_t t) {
   if (move == Move::NEW_YEAR) return drawNewYear(s, t, countdown, newYear(berlinLocal(time(nullptr))), shown.n ? shown.rows[0].car : 0, shown.n ? shown.rows[0].line : "");
-  const bool flakes = snowfall(s, now);
+  const bool flakes = snowfall(s, now), texts = scrollStep(shown, now, true);  // they don't wait
   if (move == Move::SLEIGH) {
     if (t > 5600) copyStr(shown.title, "Frohe Weihnachten!", sizeof shown.title);  // left behind; the real title comes back by itself
-    return drawSleigh(shown, s, t);
+    return drawSleigh(shown, s, t, texts ? scrollBands(shown) : 0);
   }
   const Region car = {false, carRow, carRow};
   if (flakes && !(move == Move::GLIDE && region.head)) drawSnow(shown, s);
-  if (scrollStep(shown, now, true)) drawScroll(shown, s, move == Move::CAR ? &car : &region);  // the other rows don't wait
+  if (texts) drawScroll(shown, s, move == Move::CAR ? &car : &region);
   if (move == Move::CAR) return drawCarScene(shown, s, carRow, t, guest);
   const float x = float(t) / length, e = x < 0.5f ? 4 * x * x * x : 1 - 4 * (1 - x) * (1 - x) * (1 - x);  // gently in and out
   drawMotion(shown, s, Motion{from, t >= length ? 1.f : e, shown.page < from.page, empty}, region);

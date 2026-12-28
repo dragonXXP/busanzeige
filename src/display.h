@@ -57,6 +57,7 @@ void drawSnow(const Board& b, const Settings& s);
 // Texts that are too long. Everything painted on the screen shows them where they are at that moment.
 bool scrollStep(const Board& b, uint32_t now, bool moving);  // true = some have moved; moving = rows of the last board are still around
 void drawScroll(const Board& b, const Settings& s, const Region* painted = nullptr);  // only those, without what is painted anyway
+uint8_t scrollBands(const Board& b);  // where they are, for drawBands()
 void scrollReset();
 // For src/show.cpp: paints the marked bands of the screen (bit 0 = the top one), the board first (nullptr = none), then over it.
 void drawBands(const Board* b, const Settings& s, uint8_t bands, void (*over)());

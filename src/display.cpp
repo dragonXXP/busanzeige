@@ -1,4 +1,5 @@
 #include "display.h"
+#include <cmath>
 #include <cstring>
 #include "dotfont.h"
 #include "ota.h"  // FW_VERSION
@@ -38,7 +39,7 @@ void displayTheme(const Settings& s, bool dark) {
   const Palette& p = dark ? t.dark : t.light;
   const uint32_t luma = textOn(p.row1) ? 0 : 1;  // light background?
   const bool gray = accentOf(t) != t.light.head;  // a black or white title bar makes no buttons
-  ui = {rgb565(gray ? t.badge : p.head), rgb565(!gray ? p.headText : t.lines ? textOn(t.badge) : p.text), rgb565(p.row1), rgb565(p.row2), rgb565(luma ? p.cols : 0x2A2F34), rgb565(p.text), rgb565(p.muted),
+  ui = {rgb565(gray ? t.badge : p.head), rgb565(!gray ? p.headText : textOn(t.badge)), rgb565(p.row1), rgb565(p.row2), rgb565(luma ? p.cols : 0x2A2F34), rgb565(p.text), rgb565(p.muted),
         rgb565(luma ? 0xFFFFFF : 0x2A2F34)};
 }
 
@@ -445,7 +446,8 @@ static void paintRow(const Board& b, const BoardRow& r, const Settings& s, const
   paintDest(r, s, p, m, y, left - 10 - m.xDest, bg);
 }
 
-static void paintSnow(uint32_t color, int from, int to) {  // flakes only between title and clock: above a letter they look like accents
+// Flakes only between title and clock: above a letter they look like accents. much = 0..1, while it begins or ends.
+static void paintSnow(uint32_t color, int from, int to, float much) {
   static const uint8_t FLAKES[][3] = {{14, 5, 2}, {47, 24, 1}, {71, 9, 1}, {98, 3, 2}, {123, 27, 2}, {149, 7, 1}, {166, 19, 2}, {188, 4, 1},
                                       {203, 25, 1}, {219, 11, 2}, {236, 28, 1}, {250, 6, 2}};
   for (const auto& f : FLAKES) {
@@ -455,7 +457,42 @@ static void paintSnow(uint32_t color, int from, int to) {  // flakes only betwee
     box(x, y - r, 1, 2 * r + 1, color);
     if (r > 1) box(x - 1, y - 1, 3, 3, color);
   }
-  for (int x = 0; x < W; x += 16) roundBox(x - 4, 28 + (x / 16 * 7) % 4, 24, 14, 6, color);  // lies on the edge
+  fade = 256;
+  // It lies on the lower edge and stays inside the title bar: the rows below belong to the vehicles and to whatever else moves there.
+  static const uint8_t ROUND[] = {4, 2, 1, 1};
+  auto top = [](int x) {
+    int y = HEAD_H;
+    for (int i = max((x - 20) / 16, 0); i <= (x + 4) / 16; i++) {  // the heaps overlap
+      const int in = min(x - (i * 16 - 4), i * 16 + 19 - x);
+      if (in >= 0) y = min(y, 28 + i * 7 % 4 + (in < 4 ? ROUND[in] : 0));
+    }
+    return y;
+  };
+  const int sunk = int((1 - much) * 7);
+  for (int x = 0, run; x < W; x += run) {
+    const int y = top(x);
+    for (run = 1; x + run < W && top(x + run) == y;) run++;
+    if (y + sunk < HEAD_H) box(x, y + sunk, run, HEAD_H - y - sunk, color);
+  }
+}
+
+// The H of a stop, with a soft edge. Not from the font: its letters have margins of different widths, so the H would sit askew.
+static void paintStopSign(int cx, int cy, uint32_t sign, uint32_t back) {
+  constexpr float R = 11.5f;
+  for (int dy = -12; dy <= 12; dy++) {
+    int full = -1;
+    for (int dx = 0; dx <= 12; dx++) {
+      const float in = R + 0.5f - sqrtf(dx * dx + dy * dy);
+      if (in >= 1) {
+        full = dx;
+      } else if (in > 0) {
+        const uint32_t c = mix(sign, back, int(in * 256));
+        box(cx - dx, cy + dy, 1, 1, c), box(cx + dx, cy + dy, 1, 1, c);
+      }
+    }
+    if (full >= 0) box(cx - full, cy + dy, 2 * full + 1, 1, sign);
+  }
+  box(cx - 5, cy - 6, 3, 13, back), box(cx + 3, cy - 6, 3, 13, back), box(cx - 2, cy - 1, 5, 3, back);
 }
 
 static void paintHead(const Board& b, const Look& l, const Theme& t, const Palette& p, const Board* was = nullptr, float e = 1) {
@@ -470,8 +507,7 @@ static void paintHead(const Board& b, const Look& l, const Theme& t, const Palet
   const int noteX = room;
   if (*note) room -= widthOf(F_SMALL, note) + 8;
   if (t.traits & H_SIGN) {
-    roundBox(9, 5, 23, 23, 11, p.headText);
-    write(21 - widthOf(BOLD[2], "H") / 2, 23, BOLD[2], p.head, "H");
+    paintStopSign(20, 16, p.headText, p.head);
     x = 40;
   }
   char title[sizeof b.title];
@@ -479,10 +515,12 @@ static void paintHead(const Board& b, const Look& l, const Theme& t, const Palet
   const Face large = dotted ? dots(2, true) : Face(thin ? REGULAR[4] : F_TITLE), small = dotted ? dots(2) : Face(thin ? F_REG : F_BOLD);
   const Face& font = l.scroll || widthOf(large, title) <= room - x ? large : small;
   if (!l.scroll) fitText(font, title, room - x, true);
-  if (b.festive) paintSnow(similar(p.head, 0xFFFFFF) ? 0xBFD9EE : 0xFFFFFF, x + widthOf(font, title) + 5, room);
+  const float snow = was && was->festive != b.festive ? (b.festive ? e : 1 - e) : b.festive;
+  fadeTo = p.head, fade = int(snow * 256);
+  if (fade) paintSnow(similar(p.head, 0xFFFFFF) ? 0xBFD9EE : 0xFFFFFF, x + widthOf(font, title) + 5, room, snow);
+  fade = 256;
   if (p.stripe != p.head && !(t.traits & STRIPE_TOP)) box(0, HEAD_H - 3, W, 3, p.stripe);
   const int base = font.font ? 25 : 24;
-  fadeTo = p.head;
   if (was && strcmp(was->title, b.title)) fade = int(e * 256);
   if (l.scroll) writeLong(hashText(b.title), x, room - x, base, font, p.headText, title, p.head, p.head);
   else write(x, base, font, p.headText, title);
@@ -644,10 +682,8 @@ void drawBoard(const Board& b, const Settings& s) {
   repaint(b, s, nullptr, 0, H);
 }
 
-static bool led = false;  // everything painted over the board stays amber there
 void drawBands(const Board* b, const Settings& s, uint8_t bands, void (*extra)()) {
   over = extra;
-  led = !themeFor(s).lines;
   static int snowed = 0;
   if (b && b->festive && snowStep != snowed) snowed = snowStep, bands |= 1;  // it goes on snowing in the title bar
   for (int i = 0; i < H / BAND_H; i++) {
@@ -665,17 +701,16 @@ void drawBands(const Board* b, const Settings& s, uint8_t bands, void (*extra)()
 }
 void paintBox(int x, int y, int w, int h, uint32_t c, int alpha) {
   if (alpha <= 0 || outside(y, h)) return;
-  if (led) c = amber(c);
   if (alpha >= 256) return box(x, y, w, h, c);
   const int x0 = max(x, 0), x1 = min(x + w, W), y0 = max(y, bandY), y1 = min(y + h, bandY + BAND_H);
   const uint16_t top = rgb565(c);
   for (int row = y0; row < y1; row++)
     for (int at = x0; at < x1; at++) band.drawPixel(at, row - bandY, mix565(top, band.readPixel(at, row - bandY), alpha / 8));
 }
-void paintText(int cx, int y, const char* text, uint32_t c) { write(cx - widthOf(BOLD[5], text) / 2, y, BOLD[5], led ? amber(c) : c, text); }
+void paintText(int cx, int y, const char* text, uint32_t c) { write(cx - widthOf(BOLD[5], text) / 2, y, BOLD[5], c, text); }
 
 Region boardChanges(const Board& a, const Board& b, const Settings& s, int taken) {
-  Region r = {strcmp(a.title, b.title) || strcmp(a.clock, b.clock) || a.status != b.status, MAX_ROWS, -1};
+  Region r = {strcmp(a.title, b.title) || strcmp(a.clock, b.clock) || a.status != b.status || a.festive != b.festive, MAX_ROWS, -1};
   const Metrics ma = measure(a, s), mb = measure(b, s);
   if (ma.xDest != mb.xDest || a.status != b.status || !a.n != !b.n) r.first = 0, r.last = s.look.rows - 1;
   for (int i = 0; i < s.look.rows; i++)
@@ -704,11 +739,18 @@ bool scrollStep(const Board& b, uint32_t now, bool moving) {
   if (!moving) scroller.keep(keys, b.n + 1);
   return scroller.step(now);
 }
+static const Scroller::Item* moved(uint32_t key) {
+  const Scroller::Item* it = scroller.find(key);
+  return it && it->moved ? it : nullptr;
+}
+uint8_t scrollBands(const Board& b) {
+  uint8_t out = moved(hashText(b.title)) ? 1 : 0;
+  for (int i = 0; i < b.n; i++)
+    if (moved(b.rows[i].key))
+      for (int y = onScreen.rowY + i * onScreen.rowH, k = y / BAND_H; k * BAND_H < y + onScreen.rowH; k++) out |= 1 << k;
+  return out;
+}
 void drawScroll(const Board& b, const Settings& s, const Region* painted) {
-  auto moved = [](uint32_t key) {
-    const Scroller::Item* it = scroller.find(key);
-    return it && it->moved ? it : nullptr;
-  };
   if (s.look.head && !(painted && painted->head) && moved(hashText(b.title))) repaint(b, s, nullptr, 0, HEAD_H);
   const Theme& t = themeFor(s);
   const Palette& p = b.dark ? t.dark : t.light;
@@ -735,25 +777,24 @@ void drawCarScene(const Board& b, const Settings& s, int at, uint32_t ms, Guest 
   const BoardRow& r = b.rows[at];
   const uint32_t bg = stripeColor(t, p, at);
   const Car& car = carAt(r.car);
-  const bool mono = !t.lines, dark = textOn(bg) != 0;
+  const bool dark = textOn(bg) != 0;
   drawCar(car, r.line, 0, false, r.key, carImage);
   const CarLayout l = carLayout(m.rowH, carImage.w, m.xDest - 4, X_MIN_R - whenWidth(r, t, m));
   const Scene sc = sceneAt(ms, l, carImage);
   drawCar(car, r.line, sc.open, sc.boarded, r.key, carImage, guest);
   uint32_t colors[INKS];
-  for (int i = 0; i < INKS; i++) colors[i] = inkColor(car, i, r.key, dark, mono, guest);
+  for (int i = 0; i < INKS; i++) colors[i] = inkColor(car, i, r.key, dark, guest);
   uint8_t track[CAR_H][TILE_W];
   drawTrack(car, track);
   const int y0 = m.rowY + at * m.rowH;
   live = true;
-  // behind the vehicle the row is empty: the destination goes when it arrives, badge and minutes when it leaves
-  const int nose = sc.x + (carImage.w - 3) * l.scale, tail = sc.leaving ? 0 : min(sc.x + 2 * l.scale, m.xDest - 4);
+  const int nose = sc.x + (carImage.w - 3) * l.scale;  // it sweeps the row: whatever it has passed is gone
   auto rowY = [&](int row) { return y0 + l.top + (row - l.first) * l.scale; };
   const int rails = ms < 256 ? ms : sc.over ? 0 : ms > SCENE_MS - 256 ? SCENE_MS - ms : 256;
   for (bandY = y0; bandY < y0 + m.rowH; bandY += BAND_H) {
     paintStripe(s, t, p, m, at);
     if (!sc.over) paintRow(b, r, s, t, p, m, y0);
-    if (!sc.over && nose > max(tail, 0)) paintStripe(s, t, p, m, at, max(tail, 0), nose - max(tail, 0));
+    if (!sc.over && nose > 0) paintStripe(s, t, p, m, at, 0, nose);
     fade = rails, fadeTo = bg;
     for (int row = l.first; fade && row < CAR_H; row++)
       for (int c = 0; c < TILE_W; c++)

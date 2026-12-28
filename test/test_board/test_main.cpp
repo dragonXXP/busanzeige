@@ -163,8 +163,8 @@ void test_themes() {
   TEST_ASSERT_EQUAL_STRING("bvg", themeFor(s).id);
   TEST_ASSERT_EQUAL_HEX32(0x947139, lineColor(s, "3"));
   TEST_ASSERT_EQUAL_HEX32(0x947139, officialColor("kvv", "3"));
-  strcpy(s.look.design, "led");
-  TEST_ASSERT_EQUAL_HEX32(0x3A2600, lineColor(s, "3"));
+  strcpy(s.look.design, "kvv-led");
+  TEST_ASSERT_EQUAL_HEX32(0x947139, lineColor(s, "3"));
   TEST_ASSERT_FALSE(hasBadge(s, "3"));  // LED boards have none ...
   s.look.colorCount = 1;
   s.look.colors[0] = LineColor{"3", COLOR_SET | 0x123456};
@@ -190,6 +190,8 @@ void test_designs() {
   }
   reset();
   strcpy(s.provider, "kvv");
+  TEST_ASSERT_EQUAL_HEX32(0xB00D30, accentOf(themeFor(s)));
+  strcpy(s.look.design, "kvv-led");
   TEST_ASSERT_EQUAL_HEX32(0xC30A37, accentOf(themeFor(s)));  // the title bar is black, so buttons are red
   strcpy(s.look.design, "dvb-dresden");
   TEST_ASSERT_EQUAL_HEX32(0xFDC400, accentOf(themeFor(s)));

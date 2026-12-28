@@ -492,11 +492,7 @@ Ink manInk(char c, Guest guest) {
   return k && guest ? Ink(k - SKIN + GUEST_SKIN) : k;
 }
 
-uint32_t amber(uint32_t c) {
-  const int luma = ((c >> 16 & 255) * 299 + (c >> 8 & 255) * 587 + (c & 255) * 114) / 1000, k = 24 + luma * 231 / 255;
-  return uint32_t(k) << 16 | uint32_t(176 * k / 255) << 8;
-}
-uint32_t inkColor(const Car& car, uint8_t ink, uint32_t seed, bool dark, bool mono, Guest guest) {
+uint32_t inkColor(const Car& car, uint8_t ink, uint32_t seed, bool dark, Guest guest) {
   static const uint32_t SHIRTS[] = {0x2F80ED, 0xE5484D, 0x2E9E5B, 0xA05BD6, 0xF08A24, 0x12A5A5};
   static const uint32_t HAIRS[] = {0x2B1B12, 0x6B4226, 0xC58B3A, 0x3A3F45};
   uint32_t c = 0;
@@ -534,7 +530,7 @@ uint32_t inkColor(const Car& car, uint8_t ink, uint32_t seed, bool dark, bool mo
     case FOAM: c = 0xCFE8F5; break;
   }
   if (ink >= GUEST_SKIN) c = guestColor(guest, "shcp"[ink - GUEST_SKIN]);
-  return mono ? amber(c) : c;
+  return c;
 }
 
 // --- movement ---
@@ -553,7 +549,7 @@ CarLayout carLayout(int rowH, int carW, int left, int right) {
 Scene sceneAt(uint32_t ms, const CarLayout& l, const CarImage& car) {
   constexpr int ARRIVE = 1800, DOORS = 360, OPENED = ARRIVE + DOORS, CLOSE = 3700, GO = CLOSE + DOORS + 200, ABOARD = 2700, GONE = SCENE_MS - 250;
   const int t = ms, w = car.w * l.scale;
-  Scene s = {l.stopX, 0, false, 0, -1, false, false};
+  Scene s = {l.stopX, 0, false, 0, -1, false};
   if (t < ARRIVE) {  // brakes evenly until it stands
     const float left = 1 - float(t) / ARRIVE;
     s.x = l.stopX - int((l.stopX + w) * left * left);
@@ -566,7 +562,6 @@ Scene sceneAt(uint32_t ms, const CarLayout& l, const CarImage& car) {
   } else if (t >= GO) {
     const float f = float(t - GO) / (GONE - GO);
     s.x = l.stopX + int((320 - l.stopX) * f * f);
-    s.leaving = true;
   }
   s.open = std::min(std::max(s.open, 0), DOOR_STEPS);
   s.boarded = t >= ABOARD;

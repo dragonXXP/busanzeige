@@ -4,8 +4,8 @@ Jedes Design ist nach Fotos echter Anzeigetafeln gezeichnet (Stand Dezember 2026
 
 | Design | Vorbild | Fotos |
 |---|---|---|
-| KVV Karlsruhe | Straßenebene: schwarze Tafel, Name dünn in Weiß, Uhr und Abfahrten in Bernstein, „in 8 min“, keine Überschriften | [Wochenblatt](https://www.wochenblatt-reporter.de/karlsruhe/c-lokales/immer-noch-probleme-mit-den-anzeigetafeln-in-karlsruhe_a690060) |
-| Karlsruhe (U-Bahnhof) | Bildschirme im Stadtbahntunnel: roter Balken mit H, hellblaue Zeilen, farbige Linien | [meinstutensee.de](https://www.meinstutensee.de/2021/12/karlsruhe-eroeffnet-stadtbahntunnel/) |
+| KVV Karlsruhe | Bildschirme im Stadtbahntunnel: roter Balken mit H, hellblaue Zeilen, farbige Linien | [meinstutensee.de](https://www.meinstutensee.de/2021/12/karlsruhe-eroeffnet-stadtbahntunnel/) |
+| Karlsruhe (LED-Tafel) | Haltestellen an der Straße: schwarze Tafel, Name dünn in Weiß, Uhr und Abfahrten in Bernstein, „in 8 min“, keine Überschriften | [Wochenblatt](https://www.wochenblatt-reporter.de/karlsruhe/c-lokales/immer-noch-probleme-mit-den-anzeigetafeln-in-karlsruhe_a690060) |
 | KVG Kiel | dunkelgraues Gehäuse, „Linie, Ziel, Abfahrt“ mit Strichen, orange Punkte, Linie direkt neben dem Ziel | [KVG](https://www.kvg-kiel.de/), [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Anzeigetafel_Haltestelle_Dammstra%C3%9Fe.jpg) |
 | HVV Hamburg | Busanzeiger im roten Gehäuse, Linie und Minuten fett, Ziel dünn | Bildagentur Alamy, „Kellinghusenstraße“ |
 | CVAG Chemnitz | schwarze Tafel, hohe schmale Buchstaben, Uhr aus Punkten | [TAG24](https://www.tag24.de/chemnitz/chemnitzer-verkehrs-ag/chemnitz-cvag-hat-aerger-mit-ihren-anzeigetafeln-3373425), [Stadt Chemnitz](https://www.chemnitz.de/de/unsere-stadt/verkehr/bus-und-bahn/cvag) |
@@ -24,7 +24,7 @@ Jedes Design ist nach Fotos echter Anzeigetafeln gezeichnet (Stand Dezember 2026
 - **SVG Sylt:** Von einer echten Abfahrtstafel fand sich kein Foto. Das Design nutzt die Farben der Webseite des Betreibers.
 - **VRR:** Einen gemeinsamen Anzeiger gibt es nicht, jede Stadt hat eigene. Das Design zeigt Düsseldorf, für Bochum gibt es ein eigenes.
 - **BVG:** Der Name der Haltestelle steht in Berlin unten. Hier steht er oben, weil dort auch die Uhr und die Tippfläche sind.
-- **Karlsruhe:** Rollstuhl- und Wagenlängen-Symbole fehlen, ebenso die Laufschrift am unteren Rand.
+- **Karlsruhe:** Üblich sind zwei Bauarten, der Bildschirm aus den U-Bahnhöfen ist die Voreinstellung. Rollstuhl- und Wagenlängen-Symbole fehlen, ebenso die Laufschrift am unteren Rand.
 - **Was echte Tafeln nicht können:** Verspätung in einer anderen Farbe, blasse Minuten ohne Echtzeit, „Los!“ und der farbige Streifen je Haltestelle sind Zutaten dieser Anzeige.
 
 ## Die Schrift

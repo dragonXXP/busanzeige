@@ -115,7 +115,7 @@ static void paintSleigh() {
   sprite(SLED, SLED_H, x, y);
 }
 
-void drawSleigh(const Board& b, const Settings& s, uint32_t ms) {
+void drawSleigh(const Board& b, const Settings& s, uint32_t ms, uint8_t moved) {
   static uint8_t before = 0;
   if (!ms) before = 0;
   nowMs = ms;
@@ -126,7 +126,7 @@ void drawSleigh(const Board& b, const Settings& s, uint32_t ms) {
     Present g;
     if (present(i, nowMs, g) && g.moves) now |= bandsOf(int(g.y), int(g.y) + GIFT);
   }
-  drawBands(&b, s, now | before, paintSleigh);
+  drawBands(&b, s, now | before | moved, paintSleigh);
   before = now;
 }
 
@@ -223,6 +223,6 @@ static void paintNewYear() {
 void drawNewYear(const Settings& s, uint32_t ms, uint32_t countdown, int year, uint8_t car, const char* line) {
   party.ms = ms, party.countdown = countdown, party.year = year;
   drawCar(carAt(car), line, 0, false, 1, carImage);
-  for (int i = 0; i < INKS; i++) party.colors[i] = inkColor(carAt(car), i, 1, true, false);
+  for (int i = 0; i < INKS; i++) party.colors[i] = inkColor(carAt(car), i, 1, true);
   drawBands(nullptr, s, 0x3F, paintNewYear);
 }

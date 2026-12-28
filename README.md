@@ -7,7 +7,7 @@ Live-Abfahrten im Aussehen der echten Anzeigetafeln, und jede wird von ihrem Fah
 
 [![Neueste Version](https://img.shields.io/github/v/release/dragonXXP/busanzeige?style=for-the-badge&label=Firmware&color=a0302c)](https://github.com/dragonXXP/busanzeige/releases/latest) [![Lizenz GPLv3](https://img.shields.io/github/license/dragonXXP/busanzeige?style=for-the-badge&label=Lizenz&color=1d1e20)](LICENSE) [![Fork von FelixGaebler/busanzeige](https://img.shields.io/badge/Fork%20von-FelixGaebler%2Fbusanzeige-5b6770?style=for-the-badge&logo=github&logoColor=white)](https://github.com/FelixGaebler/busanzeige)
 
-<img src="docs/bilder/animation.gif" alt="Eine Bahn der S2 fährt ein, öffnet die Türen und nimmt die oberste Abfahrt mit, die anderen rücken nach" width="640">
+<img src="docs/bilder/animation.gif" alt="Eine Stadtbahn fährt ein, öffnet die Türen und nimmt die oberste Abfahrt mit, die anderen rücken nach" width="640">
 
 <sub>Aufnahme aus dem Simulator: echte Abfahrten, echte Firmware</sub>
 
@@ -129,7 +129,7 @@ Die Designs sind nach Fotos echter Tafeln gezeichnet, nur für Sylt fand sich ke
 Die Vorschau malt die Anzeige selbst, mit denselben Daten und demselben Code wie der Bildschirm. Änderungen gelten erst nach „Speichern“.
 
 - **Abfahrten:** je Haltestelle einzelne Linien, auch nur in eine Richtung, oder „Alle Abfahrten“, wahlweise in alle Richtungen oder nur von bestimmten Gleisen und Steigen.
-- **Design:** passend zum Verkehrsnetz, das eines anderen Netzes, eine schlichte LED-Tafel oder der klassische Look in Rot und Creme. Hell, dunkel oder nur nachts dunkel.
+- **Design:** passend zum Verkehrsnetz, das eines anderen Netzes oder der klassische Look in Rot und Creme. Für Karlsruhe gibt es neben dem Bildschirm aus den U-Bahnhöfen auch die LED-Tafel von der Straße. Hell, dunkel oder nur nachts dunkel.
 - **Farben:** Zeile in der Vorschau antippen. Linie und Haltestelle lassen sich einzeln färben, ★ stellt die offizielle Farbe wieder her. LED-Tafeln zeigen Liniennummern ohne Farbe, außer du gibst einer Linie selbst eine.
 - **Größe:** 3 bis 8 Zeilen und sechs Schriftgrößen. Spalten an den blauen Punkten in der Vorschau ziehen, Doppelklick stellt auf automatisch.
 - **Fußweg je Haltestelle:** Was zu Fuß nicht mehr zu schaffen ist, verschwindet oder wird auf Wunsch blass.
@@ -138,7 +138,7 @@ Die Vorschau malt die Anzeige selbst, mit denselben Daten und demselben Code wie
 - **Sichern:** Einstellungen als Datei herunterladen und wieder laden.
 - **Überraschungen:** Vom 24. bis 26. Dezember liegt Schnee auf der Titelzeile. Und dann sind da noch ein paar, die hier nicht verraten werden. Alles mit einem Schalter abschaltbar.
 
-![Zwei Haltestellen mit Fußweg, U-Bahnhof bei Nacht, eigene Linienfarben, drei Zeilen, acht Zeilen mit Schnee, klassischer Look](docs/bilder/varianten.png)
+![Zwei Haltestellen mit Fußweg, bei Nacht, LED-Tafel mit eigenen Linienfarben, drei Zeilen, acht Zeilen mit Schnee, klassischer Look](docs/bilder/varianten.png)
 
 <details>
 <summary><b>Passwort für die Seite</b></summary>

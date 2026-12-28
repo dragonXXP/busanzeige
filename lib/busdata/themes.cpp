@@ -55,9 +55,11 @@ static const Theme THEMES[] = {
      {"Linie", "Ziel", "Abfahrt"}, {"", " min", "sofort"},
      {0x2B3A78, 0xFFFFFF, 0x2B3A78, 0x2B3A78, 0xB9BFE6, 0x2B3A78, 0x2B3A78, 0xC8E000, 0x8FA05C, 0xFFA07A, 0x3E9A4E},
      {0x19224A, 0xD9DCEE, 0x19224A, 0x19224A, 0x9096BD, 0x19224A, 0x19224A, 0xC8E000, 0x7C8B4E, 0xFFA07A, 0x32803F}},
-    {"kvv", "KVV Karlsruhe", Shape::MIXED, 0xC30A37, LINES_KVV, Letters::DOTS, Weight::LIGHT, PLAIN | THIN_TITLE | DOT_CLOCK,
+    // the screens in the stations below the city; at street level there are LED boards, see kvv-led
+    {"kvv", "KVV Karlsruhe", Shape::MIXED, 0xC30A37, LINES_KVV, Letters::PRINT, Weight::STRONG, H_SIGN,
      {nullptr, nullptr, nullptr}, {"in ", " min", "sofort"},
-     leds(0x0C0C0D, WHITE, 0xFFA000, 0xA06400), leds(0x0C0C0D, GREY, 0xFFA000, 0xA06400)},
+     {0xB00D30, 0xFFFFFF, 0xB00D30, 0xC8F0FA, 0x35545E, 0xC8F0FA, 0xB9E6F2, 0x14282F, 0x5F7F89, 0xC01030, 0x178A45},
+     {0x780820, 0xF0DDE1, 0x780820, 0x10313B, 0x8FB4BF, 0x10313B, 0x163D49, 0xDDF3F8, 0x86A9B3, 0xFF8A80, 0x2FA85E}},
     {"evag-erfurt", "EVAG Erfurt", Shape::RECT, 0xE37222, LINES_EVAG, Letters::DOTS, Weight::HEAVY, PLAIN | THIN_TITLE | LINE_RIGHT | TICKS,
      {"Linie", "Ziel", "Abfahrt"}, {"", "min", "sofort"},
      leds(0x0C0C0D, WHITE, 0xFF281C, 0xA01C14, 0xFFA088, 0x1C1210), leds(0x0C0C0D, GREY, 0xFF281C, 0xA01C14, 0xFFA088, 0x1C1210)},
@@ -69,14 +71,10 @@ static const Theme THEMES[] = {
      {"Linie", "Ziel", "Abfahrt in"}, {"", " min", "sofort"},
      {0xF4F4F2, 0x141414, 0xF0D722, 0xF4F4F2, 0x141414, 0x000000, 0x1C1610, 0xFFB000, 0xA87400, 0xFF5A1E, 0xFFB000},
      {0x3A3B3C, 0xE4E4E2, 0x8C7D0F, 0x3A3B3C, 0xE4E4E2, 0x000000, 0x1C1610, 0xFFB000, 0xA87400, 0xFF5A1E, 0xFFB000}},
-    // --- for every network ---
-    {"led", "LED-Tafel (Bernstein)", Shape::RECT, 0x3A2600, nullptr, Letters::DOTS, Weight::LIGHT, PLAIN | DOT_HEAD,
-     {"Linie", "Ziel", "Min"}, {"", "", "jetzt"},
-     leds(0x000000, 0xFFB000, 0xFFB000, 0xA87400), leds(0x000000, 0xFFB000, 0xFFB000, 0xA87400)},
-    {"kvv-tunnel", "Karlsruhe (U-Bahnhof)", Shape::MIXED, 0xC30A37, "", Letters::PRINT, Weight::STRONG, H_SIGN,
+    // --- further real ones ---
+    {"kvv-led", "Karlsruhe (LED-Tafel)", Shape::MIXED, 0xC30A37, "", Letters::DOTS, Weight::LIGHT, PLAIN | THIN_TITLE | DOT_CLOCK,
      {nullptr, nullptr, nullptr}, {"in ", " min", "sofort"},
-     {0xB00D30, 0xFFFFFF, 0xB00D30, 0xC8F0FA, 0x35545E, 0xC8F0FA, 0xB9E6F2, 0x14282F, 0x5F7F89, 0xC01030, 0x178A45},
-     {0x780820, 0xF0DDE1, 0x780820, 0x10313B, 0x8FB4BF, 0x10313B, 0x163D49, 0xDDF3F8, 0x86A9B3, 0xFF8A80, 0x2FA85E}},
+     leds(0x0C0C0D, WHITE, 0xFFA000, 0xA06400), leds(0x0C0C0D, GREY, 0xFFA000, 0xA06400)},
     {"bogestra", "Bochum (LCD-Säule)", Shape::RECT, 0xD2002E, "", Letters::DOTS, Weight::STRONG, PLAIN | SMALL_UNIT | GAPS,
      {nullptr, nullptr, nullptr}, {"", " min", "sofort"},
      {0xF1F1EE, 0x1B1C1A, 0xD2002E, 0xBAC5A0, 0x3C4234, 0xBAC5A0, 0x2A2C28, 0x161A12, 0x5F6852, 0x8E1420, 0x161A12},
@@ -139,8 +137,7 @@ static const LineColor* ownColor(const Settings& s, const char* line) {
 
 uint32_t lineColor(const Settings& s, const char* line) {
   if (const LineColor* own = ownColor(s, line)) return own->color & 0xFFFFFF;
-  const Theme& t = themeFor(s);
-  return t.lines ? officialColor(s.provider, line) : t.badge;  // the lines belong to the network, not to the design
+  return officialColor(s.provider, line);  // the lines belong to the network, not to the design
 }
 
 bool hasBadge(const Settings& s, const char* line) { return s.look.badges && (!(themeFor(s).traits & PLAIN) || ownColor(s, line)); }
