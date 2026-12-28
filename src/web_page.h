@@ -294,7 +294,7 @@ $('play').onclick=async()=>{
     await run((m.frames.length-1)*m.step,t=>{
       const i=Math.min(t/m.step|0,m.frames.length-2),a=m.frames[i],z=m.frames[i+1],mid=j=>Math.round(a[j]+(z[j]-a[j])*(t/m.step-i)),x=mid(0);
       g.save();g.beginPath();g.rect(0,y0,320,h);g.clip();g.drawImage(base,0,0);
-      const nose=x+(m.w-3)*k;if(nose>0){g.fillStyle=bare;g.fillRect(0,y0,nose,h)}
+      g.fillStyle=bare;m.front.forEach((f,row)=>{const n=x+f*k,to=m.top+(row+1-m.first)*k,from=row>m.first?to-k:0;if(row>=m.first&&n>0)g.fillRect(0,y0+from,n,to-from)});
       for(let c=0;c<320;c+=m.tile*k)put(m.track,c,0);
       put(m.cars[a[1]],x,0);if(a[3]>=0)put(m.man[a[3]],z[3]>=0?mid(2):a[2],m.h-1-m.manH);g.restore()});
     if(cfg.look.smooth)await run(450,t=>{const e=t/450,q=e<.5?4*e*e*e:1-4*(1-e)**3;

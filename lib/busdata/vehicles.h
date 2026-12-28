@@ -45,6 +45,9 @@ struct CarImage {
   uint8_t px[CAR_H][CAR_W];
 };
 void drawCar(const Car& car, const char* line, int open, bool boarded, uint32_t seed, CarImage& out, Guest guest = PERSON);
+// The vehicle wipes its row: in every picture row, what lies left of this column has been touched. Above the vehicle its highest
+// point counts, below it the lowest one. first = first picture row that is shown
+void carFront(const CarImage& car, int first, uint8_t out[CAR_H]);
 constexpr int TILE_W = 8;
 void drawTrack(const Car& car, uint8_t out[CAR_H][TILE_W]);  // rail, road, water or the beam of a suspended railway; repeats
 constexpr int MAN_W = 5, MAN_H = 8;

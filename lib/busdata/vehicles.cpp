@@ -476,6 +476,17 @@ void drawCar(const Car& car, const char* line, int open, bool boarded, uint32_t 
   for (int i = 0; i < p.doorCount; i++) p.door(p.doors[i], open, boarded && p.doors[i] == out.door, guest);
 }
 
+void carFront(const CarImage& car, int first, uint8_t out[CAR_H]) {
+  int above = 0;  // the last row with something in it
+  for (int row = first; row < CAR_H; row++) {
+    int end = car.w;
+    while (end > 0 && !car.px[row][end - 1]) end--;
+    if (end && !above) std::fill(out, out + row, end);
+    if (end) above = end;
+    out[row] = above;
+  }
+}
+
 void drawTrack(const Car& car, uint8_t out[CAR_H][TILE_W]) {
   memset(out, 0, CAR_H * TILE_W);
   const bool bus = strchr(car.plan, 'O') || *car.plan == 'V';

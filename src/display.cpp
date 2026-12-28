@@ -337,17 +337,23 @@ static bool similar(uint32_t a, uint32_t b) {
 }
 
 static uint32_t stripeColor(const Theme& t, const Palette& p, int i) { return i % 2 && t.letters == Letters::PRINT && !(t.traits & RULES) ? p.row2 : p.row1; }
-static void paintStripe(const Settings& s, const Theme& t, const Palette& p, const Metrics& m, int i, int x = 0, int w = W) {  // an empty row
+static void paintStripe(const Settings& s, const Theme& t, const Palette& p, const Metrics& m, int i, int x = 0, int w = W, int from = 0, int to = H) {  // an empty row, or only these lines of it
   const int y = m.rowY + i * m.rowH, h = i == s.look.rows - 1 ? H - y : m.rowH;  // the last row takes the rounding rest
+  auto part = [&](int x, int y, int w, int h, uint32_t c) {
+    const int top = max(y, from), end = min(y + h, to);
+    if (w > 0 && end > top) box(x, top, w, end - top, c);
+  };
   if (t.traits & GAPS) {
     const int l = max(x, 5), r = min(x + w, W - 5);
-    box(x, y, w, h, p.row2);
-    if (r > l) box(l, y + 2, r - l, m.rowH - 3, p.row1);
+    part(x, y, w, h, p.row2);
+    part(l, y + 2, r - l, m.rowH - 3, p.row1);
     return;
   }
-  box(x, y, w, h, stripeColor(t, p, i));
-  if (t.traits & RULES && i < s.look.rows - 1) box(x, y + h - 1, w, 1, p.row2);
-  if (m.dot) unlit(x, y, w, h, p.row2, m.dot);
+  part(x, y, w, h, stripeColor(t, p, i));
+  if (t.traits & RULES && i < s.look.rows - 1) part(x, y + h - 1, w, 1, p.row2);
+  if (!m.dot) return;
+  const int top = max(y, y + (from - y + m.dot - 1) / m.dot * m.dot);
+  unlit(x, top, w, min(y + h, to) - top, p.row2, m.dot);
 }
 
 static void paintDest(const BoardRow& r, const Settings& s, const Palette& p, const Metrics& m, int y, int room, uint32_t bg) {
@@ -853,6 +859,8 @@ void drawCarScene(const Board& b, const Settings& s, int at, uint32_t ms, Guest 
   drawCar(car, r.line, 0, false, r.key, carImage);
   const CarLayout l = carLayout(m.rowH, carImage.w, m.xDest - 4, X_MIN_R - whenWidth(r, t, m));
   const Scene sc = sceneAt(ms, l, carImage);
+  uint8_t front[CAR_H];
+  carFront(carImage, l.first, front);
   drawCar(car, r.line, sc.open, sc.boarded, r.key, carImage, guest);
   uint32_t colors[INKS];
   for (int i = 0; i < INKS; i++) colors[i] = inkColor(car, i, r.key, dark, guest);
@@ -860,13 +868,15 @@ void drawCarScene(const Board& b, const Settings& s, int at, uint32_t ms, Guest 
   drawTrack(car, track);
   const int y0 = m.rowY + at * m.rowH;
   live = true;
-  const int nose = sc.x + (carImage.w - 3) * l.scale;  // it sweeps the row: whatever it has passed is gone
   auto rowY = [&](int row) { return y0 + l.top + (row - l.first) * l.scale; };
   const int rails = ms < 256 ? ms : sc.over ? 0 : ms > SCENE_MS - 256 ? SCENE_MS - ms : 256;
   for (bandY = y0; bandY < y0 + m.rowH; bandY += BAND_H) {
     paintStripe(s, t, p, m, at);
     if (!sc.over) paintRow(b, r, s, t, p, m, y0);
-    if (!sc.over && nose > 0) paintStripe(s, t, p, m, at, 0, nose);
+    for (int row = l.first, next; !sc.over && row < CAR_H; row = next) {  // it wipes the row: whatever it has touched is gone
+      for (next = row + 1; next < CAR_H && front[next] == front[row];) next++;
+      paintStripe(s, t, p, m, at, 0, sc.x + front[row] * l.scale, row == l.first ? y0 : rowY(row), rowY(next));
+    }
     fade = rails, fadeTo = bg;
     for (int row = l.first; fade && row < CAR_H; row++)
       for (int c = 0; c < TILE_W; c++)

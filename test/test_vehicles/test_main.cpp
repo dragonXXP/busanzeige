@@ -148,6 +148,26 @@ void test_layout() {  // whatever the row height: the vehicle stays inside its r
   TEST_ASSERT_EQUAL(2, l.scale);
   TEST_ASSERT_TRUE(l.stopX >= 50 && l.stopX + 212 <= 290);
 }
+void test_front() {  // the vehicle wipes exactly what it touches
+  static CarImage img;
+  for (int i = 0; i < carCount(); i++)
+    for (int first : {0, CAR_ROOF}) {
+      drawCar(carAt(i), "S2", 0, false, 1, img);
+      uint8_t front[CAR_H];
+      carFront(img, first, front);
+      int top = -1, last = -1;
+      for (int row = first; row < CAR_H; row++) {
+        int end = 0;
+        for (int c = 0; c < img.w; c++)
+          if (img.px[row][c]) end = c + 1;
+        if (end) TEST_ASSERT_EQUAL_MESSAGE(end, front[row], carAt(i).id);
+        else if (top >= 0) TEST_ASSERT_EQUAL_MESSAGE(front[last], front[row], carAt(i).id);
+        if (end) last = row, top = top < 0 ? row : top;
+      }
+      TEST_ASSERT_TRUE_MESSAGE(top >= 0, carAt(i).id);
+      for (int row = first; row < top; row++) TEST_ASSERT_EQUAL_MESSAGE(front[top], front[row], carAt(i).id);  // above: the highest point
+    }
+}
 void test_scene() {
   drawCar(carAt(0), "S2", 0, false, 1, img);
   const CarLayout l = carLayout(36, img.w, 50, 290);
@@ -179,6 +199,7 @@ int main() {
   RUN_TEST(test_other_networks);
   RUN_TEST(test_own_choice);
   RUN_TEST(test_layout);
+  RUN_TEST(test_front);
   RUN_TEST(test_scene);
   return UNITY_END();
 }

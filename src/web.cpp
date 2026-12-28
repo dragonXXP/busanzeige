@@ -453,6 +453,9 @@ static void handleCar() {
   JsonDocument out;
   out["w"] = carImage.w, out["h"] = CAR_H, out["scale"] = l.scale, out["top"] = l.top, out["first"] = l.first;
   out["tile"] = TILE_W, out["manW"] = MAN_W, out["manH"] = MAN_H, out["step"] = STEP;
+  uint8_t front[CAR_H];
+  carFront(carImage, l.first, front);
+  copyArray(front, out["front"].to<JsonArray>());
   JsonArray inks = out["inks"].to<JsonArray>();
   for (int k = 0; k < INKS; k++) inks.add(hex(inkColor(car, k, seed, dark)));
   JsonArray frames = out["frames"].to<JsonArray>();
