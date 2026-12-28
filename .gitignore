@@ -5,3 +5,8 @@
 .vscode/ipch
 .superpowers/
 .playwright-mcp/
+*.3mf
+*.glb
+*.stl
+3d/
+.DS_Store

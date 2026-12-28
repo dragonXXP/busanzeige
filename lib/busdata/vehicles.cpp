@@ -13,11 +13,11 @@ Kind kindOf(const char* product, int cls) {
   if (has("chwebebahn")) return Kind::HANGING;
   if (has("Gelenkbus")) return Kind::LONG_BUS;
   if (has("axi") || is("AST") || is("ALT") || cls == 10) return Kind::TAXI;
-  if (has("bus") || has("Bus") || has("ersatz") || (cls >= 5 && cls <= 7) || cls == 17 || cls == 19) return Kind::BUS;
+  if (has("bus") || has("Bus") || has("ersatz") || is("Niederflur") || (cls >= 5 && cls <= 7) || cls == 17 || cls == 19) return Kind::BUS;
   if (has("Straßenbahn") || has("strab") || has("Tram") || has("Stadtbahn") || cls == 3 || cls == 4) return Kind::TRAM;
   if (has("U-Bahn") || is("U") || cls == 2) return Kind::METRO;
   if (has("S-Bahn") || is("S") || cls == 1) return Kind::SBAHN;
-  if (has("Fähr") || has("Schiff") || is("F") || cls == 9) return Kind::FERRY;
+  if (has("Fähr") || has("Schiff") || has("Katamaran") || is("F") || cls == 9) return Kind::FERRY;
   if (has("nterc") || has("uroc") || is("ICE") || is("IC") || is("EC") || (cls >= 14 && cls <= 16)) return Kind::FAST;
   if (has("egional") || has("Zug") || is("RE") || is("RB") || cls == 13 || cls == 0) return Kind::TRAIN;
   return Kind::OTHER;
@@ -25,7 +25,8 @@ Kind kindOf(const char* product, int cls) {
 
 enum Op : uint8_t {
   OP_NONE, OP_VBK, OP_AVG, OP_DVB, OP_CVAG, OP_CBC, OP_DB, OP_DBFV, OP_NX, OP_BOGESTRA, OP_RUHRBAHN, OP_RHEINBAHN, OP_WSW, OP_DSW, OP_DVG,
-  OP_BVG, OP_SBAHN_BERLIN, OP_EVAG, OP_JENA, OP_KVG, OP_SVG, OP_ERIXX, OP_FLIX
+  OP_BVG, OP_SBAHN_BERLIN, OP_EVAG, OP_JENA, OP_KVG, OP_SVG, OP_ERIXX, OP_FLIX,
+  OP_HOCHBAHN, OP_VHH, OP_SBAHN_HAMBURG
 };
 struct OpName {
   uint8_t op;
@@ -37,6 +38,7 @@ static const OpName OPS[] = {
     {OP_WSW, "WSW"}, {OP_DSW, "DSW"}, {OP_DVG, "DVG"}, {OP_BVG, "Berliner Verkehrs"}, {OP_SBAHN_BERLIN, "S-Bahn Berlin"},
     {OP_EVAG, "Erfurter Verkehrs"}, {OP_JENA, "Jenaer Nahverkehr"}, {OP_KVG, "Kieler Verkehrs"}, {OP_SVG, "Sylter Verkehrs"},
     {OP_ERIXX, "erixx"}, {OP_FLIX, "FLX"}, {OP_FLIX, "FlixTrain"},
+    {OP_HOCHBAHN, "Hamburger Hochbahn"}, {OP_VHH, "Verkehrsbetriebe Hamburg"}, {OP_SBAHN_HAMBURG, "S-Bahn Hamburg"},
 };
 uint8_t operatorOf(const char* code, const char* name) {
   for (const char* text : {code, name})
@@ -88,6 +90,10 @@ static const Car CARS[] = {
     {"bvg-bus", "Bus Berlin", LONG_BUS, 0xF6D615, 0xE0BC00, DARK, DARK, 0x3A4046, 0xF6D615},
     {"kvg-bus", "Bus Kiel", LONG_BUS, 0xDFE3E6, 0xC10A27, DARK, DARK, 0x3A4046, 0xC10A27},
     {"svg-bus", "Bus Sylt", LONG_BUS, 0x39B3BE, 0xD5DBDF, DARK, DARK, 0x3A4046, 0x39B3BE},
+    {"hha-u", "U-Bahn Hamburg (DT5)", METRO, 0xC6CCD0, 0xA9B0B5, 0xC6CCD0, 0xD8232E, 0xD8232E, 0xD8232E},
+    {"s-hamburg", "S-Bahn Hamburg (490)", "mowDwDwoJowDwDwoXM", 0xD8232E, 0xB51C26, 0xD8232E, DARK, 0xF2F4F5, 0xECEFF1},
+    {"hha-bus", "Bus Hamburg (Hochbahn)", LONG_BUS, 0xECEFF1, 0xD8232E, DARK, DARK, 0x3A4046, 0xECEFF1},
+    {"vhh-bus", "Bus Hamburg (VHH)", LONG_BUS, 0xB9C0C5, 0x9AA2A8, DARK, 0xD8232E, 0x3A4046, 0xB9C0C5},
     {"rsvg-bus", "Bus Rhein-Sieg", BUS, 0xDFE3E6, 0x12877F, DARK, 0x12877F, 0x3A4046, 0xC3CACF},
     {"yellow-bus", "Bus, gelb", BUS, 0xFFD400, 0xE0B400, DARK, DARK, 0x3A4046, 0xFFD400},
     {"red-bus", "Bus, rot", BUS, 0xD8232E, 0xA8151F, DARK, DARK, 0x3A4046, 0xC9CED2},
@@ -142,13 +148,15 @@ static const Livery LIVERIES[] = {
     {OP_SBAHN_BERLIN, Kind::OTHER, "s-berlin"},
     {OP_EVAG, Kind::BUS, "white-bus"}, {OP_EVAG, Kind::OTHER, "tramlink"}, {OP_JENA, Kind::BUS, "white-bus"}, {OP_JENA, Kind::OTHER, "lichtbahn"},
     {OP_KVG, Kind::FERRY, "ferry"}, {OP_KVG, Kind::OTHER, "kvg-bus"}, {OP_SVG, Kind::OTHER, "svg-bus"},
+    {OP_HOCHBAHN, Kind::METRO, "hha-u"}, {OP_HOCHBAHN, Kind::FERRY, "ferry"}, {OP_HOCHBAHN, Kind::SBAHN, "s-hamburg"},
+    {OP_HOCHBAHN, Kind::OTHER, "hha-bus"}, {OP_VHH, Kind::OTHER, "vhh-bus"}, {OP_SBAHN_HAMBURG, Kind::OTHER, "s-hamburg"},
 };
 struct Usual {
   const char* provider;  // when the feed names no operator
   uint8_t op;
 };
 static const Usual USUAL[] = {{"kvv", OP_VBK}, {"dvb-dresden", OP_DVB}, {"cvag-chemnitz", OP_CVAG}, {"ruhrbahn", OP_RUHRBAHN}, {"bvg", OP_BVG},
-                              {"evag-erfurt", OP_EVAG}, {"jnv-jena", OP_JENA}, {"kvg-kiel", OP_KVG}, {"svg-sylt", OP_SVG}};
+                              {"evag-erfurt", OP_EVAG}, {"jnv-jena", OP_JENA}, {"kvg-kiel", OP_KVG}, {"svg-sylt", OP_SVG}, {"hvv", OP_HOCHBAHN}};
 
 static const char* livery(uint8_t op, Kind kind) {
   if (kind == Kind::LONG_BUS) kind = Kind::BUS;

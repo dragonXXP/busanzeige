@@ -60,6 +60,8 @@ void test_kind() {
   TEST_ASSERT_TRUE(Kind::BUS == kindOf("Schienenersatzverkehr", 17));
   TEST_ASSERT_TRUE(Kind::BUS == kindOf("", 5));
   TEST_ASSERT_TRUE(Kind::TRAIN == kindOf("", 0));
+  TEST_ASSERT_TRUE(Kind::BUS == kindOf("Niederflur"));  // Hamburg
+  TEST_ASSERT_TRUE(Kind::FERRY == kindOf("Katamaran"));
   TEST_ASSERT_TRUE(Kind::OTHER == kindOf(""));
   TEST_ASSERT_TRUE(Kind::OTHER == kindOf(nullptr));
 }
@@ -82,6 +84,12 @@ void test_other_networks() {
   TEST_ASSERT_EQUAL_STRING("svg-bus", carOf("svg-sylt", "1", Kind::BUS));
   TEST_ASSERT_EQUAL_STRING("db", carOf("svg-sylt", "RE6", Kind::TRAIN, "DB Regio AG"));
   TEST_ASSERT_EQUAL_STRING("ice", carOf("vrr", "1124", Kind::FAST, "DB Fernverkehr AG"));
+  TEST_ASSERT_EQUAL_STRING("hha-u", carOf("hvv", "U3", Kind::METRO, "Hamburger Hochbahn AG"));
+  TEST_ASSERT_EQUAL_STRING("hha-bus", carOf("hvv", "5", Kind::BUS, "Hamburger Hochbahn AG"));
+  TEST_ASSERT_EQUAL_STRING("vhh-bus", carOf("hvv", "1", Kind::BUS, "Verkehrsbetriebe Hamburg-Holstein GmbH"));
+  TEST_ASSERT_EQUAL_STRING("s-hamburg", carOf("hvv", "S1", Kind::SBAHN, "S-Bahn Hamburg"));
+  TEST_ASSERT_EQUAL_STRING("ferry", carOf("hvv", "62", Kind::FERRY, "HADAG Seetouristik und Fährdienst AG"));
+  TEST_ASSERT_EQUAL_STRING("db", carOf("hvv", "RE7", Kind::TRAIN, "DB Regio AG Nord"));
   for (int i = 0; i < providerCount(); i++)  // always something, whatever the feed says
     for (int k = 0; k <= int(Kind::HANGING); k++) TEST_ASSERT_TRUE(*carOf(providerAt(i).id, "1", Kind(k)));
 }

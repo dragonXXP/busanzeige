@@ -1,6 +1,6 @@
 #pragma once
 // Simulator page. Both objects are drawn to the same scale: --mm is one real millimetre in pixels.
-// The bus stop is the front view of the printed model (v7), SVG units = mm, y = 160 - height.
+// The bus stop is the front view of the printed model (v2-druck: straight mast, panel beside its top), SVG units = mm, y = 160 - height.
 static const char* SIM_PAGE = R"html(<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Busanzeige Simulator</title>
 <style>
@@ -12,11 +12,11 @@ body{display:flex;flex-direction:column;min-height:100vh;min-width:max-content;b
 #stop{position:relative;flex:none;width:calc(164*var(--mm));height:calc(160*var(--mm))}
 #stop svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 /* display panel: own element, so a screenshot tool can pick it; only the canvas inside is touch */
-#frame{position:absolute;left:calc(41.1*var(--mm));top:0;width:calc(95.9*var(--mm));height:calc(60*var(--mm));background:var(--black);
-  clip-path:polygon(4.3% 0,95.8% 0,100% 6.8%,100% 93.2%,95.8% 100%,4.3% 100%,0 93.2%,0 6.8%)}
-#recess{position:absolute;left:calc(15.8*var(--mm));top:calc(5.1*var(--mm));width:calc(64.3*var(--mm));height:calc(49.8*var(--mm));
-  background:#000;border:calc(1.7*var(--mm)) solid;border-color:#0c0d0e #2b2d30 #34363a #131416}
-#c{position:absolute;left:calc(19.2*var(--mm));top:calc(8.4*var(--mm));width:calc(57.6*var(--mm));height:calc(43.2*var(--mm));background:#000;cursor:pointer}
+/* bezel 86 x 60 mm, window 57.8 x 45.8 mm with the wide 20 mm border away from the mast */
+#frame{position:absolute;left:calc(27.3*var(--mm));top:0;width:calc(86*var(--mm));height:calc(60*var(--mm));background:var(--black);border-radius:calc(1*var(--mm))}
+#recess{position:absolute;left:calc(6.8*var(--mm));top:calc(6.6*var(--mm));width:calc(57.8*var(--mm));height:calc(45.8*var(--mm));
+  background:#000;border:calc(.8*var(--mm)) solid;border-color:#0c0d0e #2b2d30 #34363a #131416}
+#c{position:absolute;left:calc(6.9*var(--mm));top:calc(7.9*var(--mm));width:calc(57.6*var(--mm));height:calc(43.2*var(--mm));background:#000;cursor:pointer}
 
 #phone{position:relative;flex:none;width:calc(433px*var(--k));height:calc(892px*var(--k))}
 #phone::before{content:"";position:absolute;left:8%;right:8%;bottom:-4px;height:9px;border-radius:50%;background:#8e6330}
@@ -43,13 +43,7 @@ iframe{flex:1;width:100%;border:0;margin-top:-1px;background:linear-gradient(var
 
 #table{flex:none;background:var(--wood);border-top:1px solid #e2bd8b;height:94px}
 #edge{background:var(--edge);border-top:1px solid #9c6f38;min-height:64px;display:flex;align-items:center;justify-content:center;gap:32px;padding:10px 40px;position:fixed;left:0;right:0;bottom:0;z-index:2}
-#edge label{display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:500}
-#edge input{appearance:none;width:46px;height:26px;margin:0;border-radius:13px;background:#7d5a2d;position:relative;cursor:pointer}
-#edge input::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
-#edge input:checked{background:var(--black)}
-#edge input:checked::after{transform:translateX(20px)}
-#edge button{font:inherit;font-weight:500;color:#fff;background:var(--black);border:0;border-radius:6px;padding:9px 16px;cursor:pointer}
-#msg:empty{display:none}
+#edge:has(#msg:empty){display:none}
 #msg{font-weight:700}
 :focus-visible{outline:3px solid #0a6cff;outline-offset:2px}
 #bar input:focus-visible{outline:0}
@@ -60,10 +54,9 @@ iframe{flex:1;width:100%;border:0;margin-top:-1px;background:linear-gradient(var
 <svg viewBox="-82 0 164 160" aria-hidden="true">
   <defs><pattern id="holes" width="5" height="5" patternUnits="userSpaceOnUse" x="-27.5" y="101"><circle cx="2.5" cy="2.5" r="1.1" fill="#b7c7cb"/></pattern></defs>
   <ellipse cx="0" cy="160" rx="83" ry="1.6" fill="#8e6330"/>
-  <!-- mast with bend, then the mounting tab of the display panel -->
-  <path d="M-67.7 143.8V51A24 24 0 0 1-43.7 27H-40V39H-43.7A12 12 0 0 0-55.7 51V143.8Z" fill="#1d1e20"/>
-  <path d="M-67.7 143.8V51A24 24 0 0 1-43.7 27" fill="none" stroke="#3a3c40" stroke-width=".7"/>
-  <path d="M-48.5 23.3 -46.1 21H-40V45.5H-46.7L-48.5 43.6Z" fill="#232427" stroke="#3a3c40" stroke-width=".4"/>
+  <!-- straight mast, 13 mm wide; the panel sits beside its top -->
+  <rect x="-67.7" y="0" width="13" height="143.8" rx=".6" fill="#1d1e20"/>
+  <path d="M-67.3 143.8V.6" stroke="#3a3c40" stroke-width=".7"/>
   <!-- bench -->
   <g fill="#85888a">
     <path d="M-29 122H-26.5V143.8H-29ZM26.5 122H29V143.8H26.5Z" fill="#6d7072"/>
@@ -101,27 +94,19 @@ iframe{flex:1;width:100%;border:0;margin-top:-1px;background:linear-gradient(var
 </div></div></div>
 </main>
 <div id="table"><div id="edge">
-  <label><input type="checkbox" id="w" role="switch" checked> WLAN verfügbar</label>
-  <button id="zoom" aria-pressed="false">Bildschirm vergrößern</button><span id="msg" role="status"></span>
+  <span id="msg" role="status"></span>
 </div></div>
 <script>
-const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d'),f=$('f'),w=$('w'),msg=$('msg'),root=document.documentElement.style;
+const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d'),f=$('f'),msg=$('msg'),root=document.documentElement.style;
 const small=document.createElement('canvas');small.width=320;small.height=240;
 const sg=small.getContext('2d'),im=sg.createImageData(320,240);
-let big=false;
 
 function scale(){
   const fit=Math.max(3.4,Math.min(6.5,(innerWidth-80)/258,(innerHeight-130)/160));
-  root.setProperty('--mm',(big?640/57.6:fit)+'px');   // enlarged: screen is exactly 640 px wide
+  root.setProperty('--mm',fit+'px');
   root.setProperty('--k',fit*71.6/433);               // iPhone: 71.6 mm wide
 }
 addEventListener('resize',scale);scale();
-$('zoom').onclick=e=>{
-  big=!big;scale();
-  e.target.textContent=big?'Ganze Haltestelle zeigen':'Bildschirm vergrößern';
-  e.target.setAttribute('aria-pressed',big);
-  big?$('frame').scrollIntoView({block:'center',inline:'center'}):scrollTo(0,0);
-};
 
 async function draw(){
   try{
@@ -130,8 +115,7 @@ async function draw(){
     sg.putImageData(im,0,0);
     g.imageSmoothingEnabled=false;g.drawImage(small,0,0,1280,960);   // 4x, so the browser can scale it down evenly
     c.style.filter='brightness('+(0.35+0.65*r.headers.get('X-Backlight')/255)+')';
-    w.checked=r.headers.get('X-Online')==='1';
-    $('wifi').classList.toggle('off',!w.checked);
+    $('wifi').classList.toggle('off',r.headers.get('X-Online')!=='1');
     msg.textContent='';
   }catch(e){msg.textContent='Simulator läuft nicht. Im Terminal neu starten.'}
   $('clock').textContent=new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
@@ -142,7 +126,6 @@ c.onpointerdown=e=>{
   const r=c.getBoundingClientRect();
   fetch('/sim/touch?x='+Math.floor((e.clientX-r.left)/r.width*320)+'&y='+Math.floor((e.clientY-r.top)/r.height*240),{method:'POST'});
 };
-w.onchange=()=>fetch('/sim/wifi?on='+(w.checked?1:0),{method:'POST'});
 
 const open=path=>f.contentWindow.location.assign(path);
 f.onload=()=>{const l=f.contentWindow.location;$('url').value=l.host+(l.pathname==='/'?'':l.pathname+l.search)};

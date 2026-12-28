@@ -14,6 +14,7 @@ static const Provider PROVIDERS[] = {
     {"kvg-kiel", "KVG Kiel", Protocol::HAFAS, "https://nahsh.hafas.cloud/gate",
      NAHSH_AUTH},
     {"svg-sylt", "SVG Sylt", Protocol::HAFAS, "https://nahsh.hafas.cloud/gate", NAHSH_AUTH},  // all of Schleswig-Holstein is NAH.SH
+    {"hvv", "HVV Hamburg", Protocol::HAFAS, "https://nahsh.hafas.cloud/gate", NAHSH_AUTH},  // NAH.SH carries Hamburg with realtime
     {"cvag-chemnitz", "CVAG Chemnitz", Protocol::EFA, "https://efa.vvo-online.de/VMSSL3/"},
     {"dvb-dresden", "DVB Dresden", Protocol::EFA, "https://efa.vvo-online.de/VMSSL3/"},  // VVO, same as CVAG
     {"vvo", "VVO Oberelbe", Protocol::EFA, "https://efa.vvo-online.de/VMSSL3/"},  // whole VVO area (Dresden, Pirna, Meißen, …)

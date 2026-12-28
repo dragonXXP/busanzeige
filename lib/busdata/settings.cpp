@@ -141,6 +141,13 @@ size_t settingsToJson(const Settings& s, char* buf, size_t len) {
   return finish(doc, buf, len);
 }
 
+static int parseHhmm(const char* t, int fallback) {  // "6:30" or "06:30"
+  int h, m;
+  char end;
+  if (sscanf(t, "%d:%d%c", &h, &m, &end) != 2 || h < 0 || h > 23 || m < 0 || m > 59) return fallback;
+  return h * 60 + m;
+}
+
 static int clampInt(JsonVariant v, int lo, int hi, int def) { return v.is<int>() ? std::min(std::max(v.as<int>(), lo), hi) : def; }
 
 static int widthOf(JsonVariant v, int lo, int hi) {  // 0 = automatic
@@ -217,6 +224,13 @@ bool settingsFromJson(const char* json, Settings& out) {
   }
   readCsv(doc["hide"], out.hide, sizeof out.hide, sizeof out.hide);
   out.invert = doc["invert"] | false;
-  if (doc["look"].is<JsonObject>()) readLook(doc["look"], out.look);
+  if (doc["look"].is<JsonObject>()) {
+    readLook(doc["look"], out.look);
+  } else if (doc["night"].is<JsonObject>()) {  // version 1.20 of FelixGaebler/busanzeige: {"on":true,"from":"22:00","to":"06:00"}
+    const Look def;
+    out.look.night = doc["night"]["on"] | false;
+    out.look.nightFrom = parseHhmm(doc["night"]["from"] | "", def.nightFrom);
+    out.look.nightTo = parseHhmm(doc["night"]["to"] | "", def.nightTo);
+  }
   return true;
 }

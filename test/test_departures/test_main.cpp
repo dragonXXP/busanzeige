@@ -263,8 +263,13 @@ void test_hideWords() {
   checkHide("Hbf Kiel", "Kiel", "Hbf");
   checkHide("Söllingen (b. Karlsruhe)", "Karlsruhe", "Söllingen");
   checkHide("Westerland(Sylt) ZOB", "Sylt", "Westerland ZOB");
-  checkHide("Rathaus (Karlsruhe Nord)", "Karlsruhe", "Rathaus ( Nord)");
+  checkHide("Rathaus (Karlsruhe Nord)", "Karlsruhe", "Rathaus (Nord)");
+  checkHide("Rathaus (Nord Karlsruhe)", "Karlsruhe", "Rathaus (Nord)");
   checkHide("(Kiel)", "Kiel", "(Kiel)");
+  checkHide("Schenefeld(b Hamburg) Aneken", "Hamburg", "Schenefeld Aneken");  // whole bracket goes
+  checkHide("Wedel(Holstein)", "Hamburg", "Wedel(Holstein)");
+  checkHide("Hamburg Airport (Flughafen)", "Hamburg", "Airport (Flughafen)");
+  checkHide("Hamburg-Neugraben", "Hamburg", "Neugraben");
 }
 void test_tracks() {
   TEST_ASSERT_EQUAL(0, trackId("", ""));
@@ -308,6 +313,21 @@ void test_hafas_platform() {
   TEST_ASSERT_EQUAL(1, parseStationBoard(d, Wanted("", tracks, 2), out, 4));
   TEST_ASSERT_EQUAL_STRING("Zoo", out[0].dest);
 }
+void test_hamburg() {  // names as NAH.SH sends them, December 2026
+  const char* d = R"({"svcResL":[{"err":"OK","res":{"common":{"locL":[],"opL":[{"name":"HADAG Seetouristik und Fährdienst AG"},{"name":"Verkehrsbetriebe Hamburg-Holstein GmbH"}],
+    "prodL":[{"name":"Fäh 62","oprX":0,"prodCtx":{"catOutL":"Fähre   "}},{"name":"Bus 186","oprX":1,"prodCtx":{"catOutL":"Niederflur"}},{"name":"Fähre","prodCtx":{"catOutL":"Fähre"}}]},"jnyL":[
+    {"prodX":0,"dirTxt":"Finkenwerder","date":"20261228","stbStop":{"dTimeS":"120000"}},
+    {"prodX":1,"dirTxt":"U S  Elbbrücken","date":"20261228","stbStop":{"dTimeS":"120100"}},
+    {"prodX":2,"dirTxt":"Laboe","date":"20261228","stbStop":{"dTimeS":"120200"}}]}}]})";
+  Departure out[4];
+  TEST_ASSERT_EQUAL(3, parseStationBoard(d, "", out, 4));
+  TEST_ASSERT_EQUAL_STRING("62", out[0].line);
+  TEST_ASSERT_TRUE(Kind::FERRY == out[0].kind);
+  TEST_ASSERT_EQUAL_STRING("186", out[1].line);
+  TEST_ASSERT_TRUE(Kind::BUS == out[1].kind && out[1].op);
+  TEST_ASSERT_EQUAL_STRING("U S Elbbrücken", out[1].dest);
+  TEST_ASSERT_EQUAL_STRING("Fähre", out[2].line);  // Kiel: no number
+}
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_parse_longLineName);
@@ -335,6 +355,7 @@ int main() {
   RUN_TEST(test_parse_vbb);
   RUN_TEST(test_tracks);
   RUN_TEST(test_hafas_platform);
+  RUN_TEST(test_hamburg);
   RUN_TEST(test_parse_cut_off);
   RUN_TEST(test_common_any_order);
   return UNITY_END();

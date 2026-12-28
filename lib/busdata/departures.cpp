@@ -103,6 +103,8 @@ struct Common {
           if (!strncmp(name, "Bus", 3)) {
             name += 3;
             while (*name == ' ') name++;
+          } else if (!strncmp(name, "Fäh ", 5)) {
+            name += 5;  // Hamburg: "Fäh 62"; at the pier it is just 62
           }
           Product p;
           copyStr(p.line, name, sizeof p.line);
@@ -179,6 +181,7 @@ int readStationBoard(JsonIn& in, const Wanted& want, int& seen, Departure* out, 
     d.op = at<uint8_t>(common.operators, prod.op, 0);
     d.stop = 0;
     copyStr(d.dest, j["dirTxt"] | "", sizeof d.dest);
+    d.dest[std::unique(d.dest, d.dest + strlen(d.dest), [](char a, char b) { return a == ' ' && b == ' '; }) - d.dest] = 0;  // "S  Rissen"
     d.plan = hafasSecs(date, ts);
     const char* tr = j["stbStop"]["dTimeR"] | "";
     d.real = (strlen(tr) == 6 || strlen(tr) == 8) ? hafasSecs(date, tr) : -1;
@@ -291,7 +294,8 @@ void hideWords(char* s, const char* csv) {
   char clean[64];
   size_t k = 0;
   for (const char* p = out; *p; p++) {
-    if (*p == ' ' && (k == 0 || clean[k - 1] == ' ')) continue;
+    if (*p == ' ' && (k == 0 || clean[k - 1] == ' ' || clean[k - 1] == '(')) continue;
+    if (*p == ')' && k && clean[k - 1] == ' ') k--;
     if ((*p == ',' || *p == '-') && k == 0) continue;
     clean[k++] = *p;
   }

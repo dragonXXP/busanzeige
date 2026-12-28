@@ -1,12 +1,12 @@
 # Busanzeige (ESP32 „Cheap Yellow Display“)
 
-Live-Abfahrten des Nahverkehrs auf dem ESP32-2432S028R (2,8", ILI9341, Touch), eingestellt im Browser. Zwölf Verkehrsnetze, jedes mit eigenem Design und den offiziellen Linienfarben. Ist eine Abfahrt an der Reihe, holt das passende Fahrzeug sie ab. Updates kommen automatisch über GitHub-Releases.
+Live-Abfahrten des Nahverkehrs auf dem ESP32-2432S028R (2,8", ILI9341, Touch), eingestellt im Browser. Dreizehn Verkehrsnetze, jedes mit eigenem Design und den offiziellen Linienfarben. Ist eine Abfahrt an der Reihe, holt das passende Fahrzeug sie ab. Updates kommen automatisch über GitHub-Releases.
 
 ![Ein Zug der S2 fährt ein, öffnet die Türen und nimmt die oberste Abfahrt mit, die anderen rücken nach](docs/bilder/animation.gif)
 
 ![Hell, dunkel, LED-Tafel, zwei Haltestellen mit Fußweg, drei und acht Zeilen](docs/bilder/varianten.png)
 
-Dies ist ein Fork von [FelixGaebler/busanzeige](https://github.com/FelixGaebler/busanzeige). Geräte mit dieser Firmware laden ihre Updates von hier.
+Dies ist ein Fork von [FelixGaebler/busanzeige](https://github.com/FelixGaebler/busanzeige), der Firmware der [Mini-Bushaltestelle auf Etsy](https://www.etsy.com/de/listing/4626160226/mini-bushaltestelle-digitale-opnv). Seit dem 24. Dezember 2026 wird sie hier von dragonXXP verändert und erweitert, siehe [Lizenz](#lizenz). Geräte mit dieser Firmware laden ihre Updates von hier.
 
 ## Erste Einrichtung
 
@@ -47,7 +47,7 @@ Die Vorschau malt die Anzeige selbst, mit denselben Daten und demselben Code wie
 - **Fußweg je Haltestelle:** Was zu Fuß nicht mehr zu schaffen ist, verschwindet oder wird auf Wunsch grau.
 - **Design:** passend zum Verkehrsnetz, das eines anderen Netzes oder eine LED-Tafel. Hell, dunkel oder nur nachts dunkel.
 - **Nachtmodus:** Zeitraum und Helligkeit wählbar, auch ganz aus.
-- **Ziele kürzen:** Die eigene Stadt fällt weg, aus „Erfurt, Messe“ wird „Messe“. Weitere Wörter sind möglich.
+- **Ziele kürzen:** Die eigene Stadt fällt weg, aus „Erfurt, Messe“ wird „Messe“. Weitere Wörter sind möglich: Mit „Hamburg“ wird aus „Hamburg Airport“ „Airport“.
 - **Sichern:** Einstellungen als Datei herunterladen und wieder laden.
 - Vom 24. bis 26. Dezember liegt Schnee auf der Titelzeile. Und dann sind da noch ein paar Überraschungen, die hier nicht verraten werden. Alles mit einem Schalter abschaltbar.
 
@@ -59,7 +59,7 @@ Alles einzeln abschaltbar, ohne sie springt die Anzeige wie früher.
 - **Lange Ziele gleiten hin und her:** Sie behalten ihre Größe. Ausgeschaltet werden sie kleiner und dann gekürzt.
 - **Fahrzeug holt jede Abfahrt ab:** Es fährt ein, öffnet die Türen, jemand steigt ein, und es nimmt die Zeile mit. Es kommt in jeder Zeile und immer, wenn eine Abfahrt verschwindet, auch wenn sie zu Fuß nicht mehr zu schaffen ist. Nur ausfallende Fahrten holt niemand ab. „Ausprobieren“ zeigt es sofort.
 
-![Die 41 Fahrzeuge](docs/bilder/fahrzeuge.png)
+![Die 45 Fahrzeuge](docs/bilder/fahrzeuge.png)
 
 Welches Fahrzeug kommt, hängt von Linie, Betreiber und Verkehrsmittel ab. In Karlsruhe ist es je Linie festgelegt ([Straßenbahn](https://de.wikipedia.org/wiki/Straßenbahn_Karlsruhe), [Stadtbahn](https://de.wikipedia.org/wiki/Stadtbahn_Karlsruhe), Stand Dezember 2026). Fahren auf einer Linie mehrere Typen, kommt der häufigste, denn welcher Wagen gerade unterwegs ist, melden die Netze nicht. Passt es nicht: Zeile in der Vorschau antippen und ein anderes wählen. Die Bilder sind selbst gezeichnet und nicht offiziell.
 
@@ -71,11 +71,11 @@ Grenzen: Die Seite läuft über HTTP. Wer im selben WLAN mitlesen kann, sieht da
 
 ## Verkehrsnetze
 
-![Die Designs der zwölf Netze](docs/bilder/netze.png)
+![Die Designs der dreizehn Netze](docs/bilder/netze.png)
 
 | Netz | Protokoll | Quelle |
 |---|---|---|
-| KVG Kiel, SVG Sylt | HAFAS | NAH.SH, inoffizieller App-Schlüssel wie in [hafas-client](https://github.com/public-transport/hafas-client) |
+| KVG Kiel, SVG Sylt, HVV Hamburg | HAFAS | NAH.SH, inoffizieller App-Schlüssel wie in [hafas-client](https://github.com/public-transport/hafas-client) |
 | EVAG Erfurt, JNV Jena | HAFAS | VMT, Schlüssel der Fahrplanauskunft der EVAG |
 | BVG Berlin | HAFAS | VBB, Schlüssel der Web-App |
 | CVAG Chemnitz, DVB Dresden, VVO Oberelbe | EFA | `efa.vvo-online.de`, ohne Schlüssel |
@@ -145,4 +145,11 @@ pio device monitor
 - Bild gespiegelt: In `platformio.ini` `-DILI9341_2_DRIVER` durch `-DST7789_DRIVER` ersetzen.
 - Touch versetzt: `RAW_*`-Werte in [src/touch.cpp](src/touch.cpp) anpassen. Der Serial-Monitor zeigt bei jedem Tippen die Rohwerte.
 
-QR-Codes: [QR Code generator](https://www.nayuki.io/page/qr-code-generator-library) von Project Nayuki (MIT), in `lib/qrcodegen/`.
+## Lizenz
+
+[GNU General Public License v3](LICENSE), wie das Original. Du darfst die Firmware nutzen, verändern und weitergeben. Wer sie weitergibt oder Geräte damit verkauft, muss den vollständigen Quellcode unter derselben Lizenz mitliefern.
+
+- Grundlage: [busanzeige](https://github.com/FelixGaebler/busanzeige) von Felix Gaebler. Änderungen seit dem 24. Dezember 2026: dragonXXP. Was genau von wem stammt, zeigt der [Git-Verlauf](https://github.com/dragonXXP/busanzeige/commits/main).
+- QR-Codes: [QR Code generator](https://www.nayuki.io/page/qr-code-generator-library) von Project Nayuki (MIT), in `lib/qrcodegen/`.
+- Zertifikatswerkzeug `tools/gen_crt_bundle.py`: Espressif (Apache 2.0).
+- Linienfarben: [Traewelling/line-colors](https://github.com/Traewelling/line-colors) (CC0).

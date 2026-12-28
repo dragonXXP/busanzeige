@@ -14,6 +14,7 @@ import sys
 SOURCES = {
     "KVV": ["kvv-vbk", "kvv-avg"],
     "KVG": ["nah-sh-kvg"],
+    "HVV": ["hvv-hha", "hvv-vhh", "hvv-db-sbhh", "hvv-akn", "hvv-kvi", "hvv-had"],
     "CVAG": ["vms-chemnitzbahn"],
     "DVB": ["vvo-tram", "vvo-bus", "vvo-db-regio"],
     "RUHR": ["vrr-ruhrbahn", "vrr-bogestra", "vrr-dvg", "vrr-rheinbahn", "vrr-dsw21"],

@@ -281,6 +281,19 @@ void test_night() {
   l.mode = Mode::DARK;
   TEST_ASSERT_TRUE(darkActive(l, false));
 }
+void test_night_of_upstream() {  // saved by version 1.20 of FelixGaebler/busanzeige
+  Settings r{};
+  TEST_ASSERT_TRUE(settingsFromJson(R"({"stops":[],"night":{"on":true,"from":"23:15","to":"6:30"}})", r));
+  TEST_ASSERT_TRUE(r.look.night);
+  TEST_ASSERT_EQUAL(23 * 60 + 15, r.look.nightFrom);
+  TEST_ASSERT_EQUAL(6 * 60 + 30, r.look.nightTo);
+  TEST_ASSERT_EQUAL(1, r.look.nightLevel);
+  TEST_ASSERT_TRUE(settingsFromJson(R"({"stops":[],"night":{"on":true,"from":"24:00","to":"7:60x"}})", r));
+  TEST_ASSERT_EQUAL(22 * 60, r.look.nightFrom);  // invalid times fall back
+  TEST_ASSERT_EQUAL(6 * 60, r.look.nightTo);
+  TEST_ASSERT_TRUE(settingsFromJson(R"({"stops":[],"night":{"on":true},"look":{"night":false}})", r));
+  TEST_ASSERT_FALSE(r.look.night);  // the own format wins
+}
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_provider_roundtrip);
@@ -305,6 +318,7 @@ int main() {
   RUN_TEST(test_not_an_object);
   RUN_TEST(test_buffer_too_small);
   RUN_TEST(test_night);
+  RUN_TEST(test_night_of_upstream);
   RUN_TEST(test_all_departures);
   RUN_TEST(test_animations);
   return UNITY_END();
